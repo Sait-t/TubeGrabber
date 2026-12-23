@@ -7,7 +7,7 @@ const os = require("node:os");
 const { spawn, spawnSync } = require("node:child_process");
 const http = require("node:http");
 
-const VERSION = "1.0.14";
+const VERSION = "1.0.15";
 const BUILD_DATE = "Dec 23, 2026";
 // Stable taskbar identity on Windows (icon updates + grouping).
 app.setAppUserModelId("com.tubegrab.app");
@@ -699,7 +699,8 @@ function setupAutoUpdater() {
   if (!app.isPackaged || autoUpdaterReady) return;
   autoUpdaterReady = true;
   autoUpdater.autoDownload = true;
-  autoUpdater.setFeedOptions({ provider: "github", owner: "Sait-t", repo: "TubeGrabber" });
+  // Feed comes from the embedded app-update.yml (publish config) — the
+  // setFeedOptions API is gone in current electron-updater majors.
   autoUpdater.on("update-downloaded", () => {
     if (loadSettings().autoInstall) { autoUpdater.quitAndInstall(false, true); return; }
     if (win) {
@@ -872,7 +873,9 @@ if (!gotLock) {
     setTimeout(() => {
       const s = loadSettings();
       if (s.autoCheck !== false) runUpdateCheck(false); // never nag in dev runs
-      if (s.autoInstall && app.isPackaged) { setupAutoUpdater(); autoUpdater.checkForUpdates().catch(() => {}); }
+      if (s.autoInstall && app.isPackaged) {
+        try { setupAutoUpdater(); autoUpdater.checkForUpdates().catch(() => {}); } catch { /* updater never kills startup */ }
+      }
     }, 4000); // don't compete with startup
     // Cold-start protocol hand-off: deliver the URL once the renderer is up.
     win.webContents.once("did-finish-load", () => {
