@@ -1,6 +1,6 @@
 // TubeGrab — Electron main process.
 // Native window + local yt-dlp/ffmpeg bridge. No external server, no browser tab.
-const { app, BrowserWindow, ipcMain, dialog, shell } = require("electron");
+const { app, BrowserWindow, ipcMain, dialog, shell, screen } = require("electron");
 const path = require("node:path");
 const fs = require("node:fs");
 const os = require("node:os");
@@ -649,6 +649,34 @@ async function checkForUpdate() {
   } catch { /* offline — stay silent */ }
 }
 
+/* ---------------- window geometry memory ---------------- */
+
+function boundsFile() {
+  return path.join(app.getPath("userData"), "window-bounds.json");
+}
+
+function loadSavedBounds() {
+  try {
+    const b = JSON.parse(fs.readFileSync(boundsFile(), "utf8"));
+    if (![b.x, b.y, b.width, b.height].every((n) => typeof n === "number" && Number.isFinite(n))) return null;
+    if (b.width < 420 || b.height < 520) return null; // below minWidth/minHeight
+    // Only restore if the rect overlaps some display — otherwise it's unreachable.
+    const onScreen = screen.getAllDisplays().some((d) => {
+      const r = d.bounds;
+      return b.x < r.x + r.width && b.x + b.width > r.x && b.y < r.y + r.height && b.y + b.height > r.y;
+    });
+    return onScreen ? b : null;
+  } catch { return null; }
+}
+
+function saveBounds() {
+  try {
+    if (!win || win.isDestroyed() || win.isMinimized()) return;
+    const b = win.getBounds();
+    fs.writeFileSync(boundsFile(), JSON.stringify({ ...b, maximized: win.isMaximized() }));
+  } catch { /* non-fatal */ }
+}
+
 /* ---------------- window ---------------- */
 
 // Serve the renderer over 127.0.0.1 so the page has a real http origin.
@@ -729,9 +757,11 @@ if (!gotLock) {
   });
 
   app.whenReady().then(async () => {
+    const saved = loadSavedBounds();
     win = new BrowserWindow({
-      width: 1180,
-      height: 780,
+      width: saved ? saved.width : 1180,
+      height: saved ? saved.height : 780,
+      ...(saved ? { x: saved.x, y: saved.y } : {}),
       minWidth: 420,
       minHeight: 520,
       frame: false,
@@ -744,6 +774,13 @@ if (!gotLock) {
         sandbox: false,
       },
     });
+    if (saved && saved.maximized) win.maximize();
+    // Remember geometry: snapshot on close, debounce drags/resizes.
+    let saveTimer = 0;
+    const queueSave = () => { clearTimeout(saveTimer); saveTimer = setTimeout(saveBounds, 500); };
+    win.on("close", saveBounds);
+    win.on("resize", queueSave);
+    win.on("move", queueSave);
     win.loadURL("http://127.0.0.1:" + (await startRendererServer()).address().port + "/index.html");
     ensureTools();
     setTimeout(checkForUpdate, 4000); // don't compete with startup
