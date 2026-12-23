@@ -149,6 +149,8 @@ function toast(msg, kind, opts) {
 async function pollBoot() {
   try {
     const boot = await window.tubeGrab.bootstrap();
+    const verEl = el("app-ver");
+    if (verEl && boot.version && !verEl.textContent) verEl.textContent = "v" + boot.version;
     if (boot.defaultOutdir && !S.defaultOutdir) {
       S.defaultOutdir = boot.defaultOutdir;
       renderOutdir();
@@ -1376,6 +1378,7 @@ function init() {
     row.classList.add("hidden");
   });
   el("btn-coffee").addEventListener("click", () => window.tubeGrab.openExternal("https://buymeacoffee.com/saityavuz"));
+  el("app-ver").addEventListener("click", () => window.tubeGrab.checkUpdates());
   el("yt-url").addEventListener("input", onUrlInput);
   el("yt-url").addEventListener("keydown", (e) => { if (e.key === "Enter") onUrlInput(); });
   $$("#fmt-seg .seg-btn").forEach((b) =>

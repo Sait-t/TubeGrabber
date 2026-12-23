@@ -666,6 +666,9 @@ body { height: 100vh; overflow: hidden; font-size: 14px; }
 .tb-controls { -webkit-app-region: no-drag; display: flex; gap: 6px; flex: 1; justify-content: flex-end; }
 #btn-theme { -webkit-app-region: no-drag; display: flex; align-items: center; justify-content: center; }
 .tb-brand .dot { margin-left: 2px; }
+.tb-name-wrap { display: flex; flex-direction: column; line-height: 1.15; }
+.tb-brand .ver { font-weight: 600; font-size: 9.5px; letter-spacing: 0.04em; opacity: 0.55; cursor: pointer; }
+.tb-brand .ver:hover { opacity: 0.95; }
 .tb-coffee {
   -webkit-app-region: no-drag;
   margin-left: 8px;

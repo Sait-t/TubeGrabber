@@ -13,7 +13,18 @@ function applyTheme(t) {
   const src = "icons/themes/" + name + ".png";
   const logo = document.querySelector(".logo");
   if (logo) logo.src = "../" + src;
-  try { chrome.action.setIcon({ path: src }); } catch { /* action API unavailable */ }
+  syncToolbarIcon(src);
+}
+
+// Chrome and Firefox resolve setIcon paths differently (and silently ignore
+// misses), so feed it raw bytes instead — imageData is unambiguous everywhere.
+async function syncToolbarIcon(rel) {
+  try {
+    const bytes = new Uint8Array(await (await fetch(chrome.runtime.getURL(rel))).arrayBuffer());
+    await chrome.action.setIcon({ imageData: bytes });
+  } catch {
+    try { chrome.action.setIcon({ path: rel }); } catch { /* give up silently */ }
+  }
 }
 
 async function currentTabUrl() {

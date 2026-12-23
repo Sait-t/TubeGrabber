@@ -7,7 +7,7 @@ const os = require("node:os");
 const { spawn, spawnSync } = require("node:child_process");
 const http = require("node:http");
 
-const VERSION = "1.0.8";
+const VERSION = "1.0.9";
 // Stable taskbar identity on Windows (icon updates + grouping).
 app.setAppUserModelId("com.tubegrab.app");
 const ALLOWED_HOSTS = new Set([
@@ -345,7 +345,7 @@ function runCapture(args, timeoutMs) {
   });
 }
 
-ipcMain.handle("bootstrap", () => ({ ...boot, defaultOutdir: path.join(os.homedir(), "Downloads") }));
+ipcMain.handle("bootstrap", () => ({ ...boot, defaultOutdir: path.join(os.homedir(), "Downloads"), version: VERSION }));
 
 ipcMain.handle("pick-tab", () => new Promise((resolve) => {
   if (pickBusy) { resolve({ error: "A pick is already running — click a browser window." }); return; }
@@ -605,11 +605,12 @@ ipcMain.on("set-theme-icon", (_e, theme) => {
     lastTheme = theme;
     if (win) {
       const ico = path.join(__dirname, "icons", theme + ".ico");
-      // Read via fs (works inside asar) and hand Electron a buffer — win.setIcon
-      // with a raw asar path fails silently, which is why theme icons stopped
-      // changing in packaged builds.
+      // createFromPath resolves asar paths fine. createFromBuffer CANNOT decode
+      // ICO (returns 0x0 → empty image → silent no-op), and a raw asar path
+      // string fails too — that combination froze the taskbar icon in builds.
       try {
-        if (fs.existsSync(ico)) win.setIcon(nativeImage.createFromBuffer(fs.readFileSync(ico)));
+        const img = nativeImage.createFromPath(ico);
+        if (!img.isEmpty()) win.setIcon(img);
       } catch { /* ignore */ }
     }
   }
@@ -634,15 +635,29 @@ function isNewer(latest, current) {
   return false;
 }
 
-// Silent by design: private repo, offline, rate-limited — all just skip.
-async function checkForUpdate() {
-  if (!app.isPackaged) return; // never nag in dev runs
+let updateCheckBusy = false;
+
+// manual=true (user clicked the version badge): always runs, and reports both
+// "up to date" and failures. manual=false (startup): packaged builds only and
+// silent on any problem — private repo, offline, rate-limited all just skip.
+async function runUpdateCheck(manual) {
+  if (updateCheckBusy) return;
+  updateCheckBusy = true;
   try {
     const r = await fetch(LATEST_RELEASE_API, { headers: { "User-Agent": "TubeGrab", Accept: "application/vnd.github+json" } });
-    if (!r.ok) return;
+    if (!r.ok) throw new Error("GitHub responded HTTP " + r.status);
     const j = await r.json();
     const tag = String(j.tag_name || "").replace(/^v/, "");
-    if (!tag || !isNewer(tag, VERSION)) return;
+    if (!tag) throw new Error("no tag in the API response");
+    if (!isNewer(tag, VERSION)) {
+      if (manual && win) await dialog.showMessageBox(win, {
+        type: "info",
+        title: "Up to date",
+        message: `TubeGrab ${VERSION} is the latest version.`,
+        buttons: ["OK"],
+      });
+      return;
+    }
     const { response } = await dialog.showMessageBox(win, {
       type: "info",
       title: "Update available",
@@ -652,8 +667,24 @@ async function checkForUpdate() {
       defaultId: 0,
     });
     if (response === 0 && j.html_url) shell.openExternal(j.html_url);
-  } catch { /* offline — stay silent */ }
+  } catch (err) {
+    if (manual && win) await dialog.showMessageBox(win, {
+      type: "error",
+      title: "Update check failed",
+      message: "Couldn't reach GitHub.",
+      detail: String((err && err.message) || err),
+      buttons: ["OK"],
+    });
+  } finally {
+    updateCheckBusy = false;
+  }
 }
+
+function checkForUpdate() {
+  if (app.isPackaged) runUpdateCheck(false); // never nag in dev runs
+}
+
+ipcMain.on("check-for-updates", () => runUpdateCheck(true));
 
 /* ---------------- window geometry memory ---------------- */
 
@@ -806,7 +837,7 @@ if (!gotLock) {
       setTimeout(async () => {
         try {
           const r = await win.webContents.executeJavaScript(
-            `JSON.stringify({ overlayHidden: document.getElementById("bootstrap").classList.contains("hidden"), stage: document.getElementById("boot-stage").textContent })`
+            `JSON.stringify({ overlayHidden: document.getElementById("bootstrap").classList.contains("hidden"), stage: document.getElementById("boot-stage").textContent, ver: document.getElementById("app-ver").textContent })`
           );
           console.log("SMOKE UI:", r);
         } catch { /* window already gone */ }
