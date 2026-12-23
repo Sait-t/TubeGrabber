@@ -27,8 +27,9 @@ jobs:
 
       - name: Generate .icns from icon.ico
         run: |
-          python3 -m pip install --quiet pillow
-          python3 - <<'PY'
+          python3 -m venv /tmp/icv
+          /tmp/icv/bin/pip install --quiet pillow
+          /tmp/icv/bin/python - <<'PY'
           from PIL import Image
           import os
           ico = Image.open("icon.ico")
