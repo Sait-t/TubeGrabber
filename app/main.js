@@ -7,7 +7,7 @@ const os = require("node:os");
 const { spawn, spawnSync } = require("node:child_process");
 const http = require("node:http");
 
-const VERSION = "1.0.13";
+const VERSION = "1.0.14";
 const BUILD_DATE = "Dec 23, 2026";
 // Stable taskbar identity on Windows (icon updates + grouping).
 app.setAppUserModelId("com.tubegrab.app");
@@ -630,7 +630,7 @@ ipcMain.on("set-theme-icon", (_e, theme) => {
 
 ipcMain.on("tb-open-external", (_e, url) => {
   // Whitelist: only the donation page — never open arbitrary URLs from the renderer.
-  if (typeof url === "string" && url.startsWith("https://buymeacoffee.com/")) shell.openExternal(url);
+  if (typeof url === "string" && (url.startsWith("https://buymeacoffee.com/") || url.startsWith("https://github.com/Sait-t/TubeGrabber"))) shell.openExternal(url);
 });
 
 /* ---------------- update check ---------------- */

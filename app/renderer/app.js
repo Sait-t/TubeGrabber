@@ -1403,6 +1403,7 @@ function init() {
   });
   el("opt-autocheck").addEventListener("change", (e) => window.tubeGrab.setSetting("autoCheck", e.target.checked));
   el("opt-autoinstall").addEventListener("change", (e) => window.tubeGrab.setSetting("autoInstall", e.target.checked));
+  el("about-github").addEventListener("click", (e) => { e.preventDefault(); window.tubeGrab.openExternal("https://github.com/Sait-t/TubeGrabber"); });
   el("yt-url").addEventListener("input", onUrlInput);
   el("yt-url").addEventListener("keydown", (e) => { if (e.key === "Enter") onUrlInput(); });
   $$("#fmt-seg .seg-btn").forEach((b) =>

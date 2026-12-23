@@ -675,12 +675,21 @@ body { height: 100vh; overflow: hidden; font-size: 14px; }
 /* about / update overlay */
 #about-overlay { position: fixed; inset: 0; background: rgba(20, 8, 30, 0.45); backdrop-filter: blur(3px); display: flex; align-items: center; justify-content: center; z-index: 60; }
 #about-overlay.hidden { display: none; }
-.about-card { width: 340px; background: #fff; color: #26202b; border-radius: 18px; padding: 22px; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.25); display: flex; flex-direction: column; gap: 10px; align-items: center; text-align: center; }
+.about-card { width: 340px; background: #fff; color: #26202b; border-radius: 18px; padding: 22px; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.25); display: flex; flex-direction: column; gap: 10px; align-items: center; text-align: center; user-select: none; }
 .about-card img { width: 84px; height: 84px; border-radius: 20px; }
 .about-card h2 { margin: 0; font-size: 20px; }
 .about-meta { margin: 0; font-size: 12px; opacity: 0.65; }
 .about-made { margin: 0 0 4px; font-size: 13px; }
 .about-row { display: flex; align-items: center; gap: 8px; font-size: 12.5px; justify-content: center; width: 100%; }
+.about-made .heart { color: #e0447c; }
+.about-link { font-size: 12px; color: inherit; opacity: 0.7; text-decoration: underline; }
+.about-link:hover { opacity: 1; }
+.switch-row { display: flex; align-items: center; gap: 10px; width: 100%; cursor: pointer; font-size: 12.5px; }
+.switch-row input { display: none; }
+.switch { width: 34px; height: 20px; border-radius: 999px; background: rgba(0, 0, 0, 0.18); position: relative; transition: background 0.15s; flex: none; }
+.switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: left 0.15s; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3); }
+.switch-row input:checked + .switch { background: #e0447c; }
+.switch-row input:checked + .switch::after { left: 16px; }
 .about-status { font-size: 12px; opacity: 0.8; }
 .tb-coffee {
   -webkit-app-region: no-drag;
