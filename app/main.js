@@ -7,7 +7,7 @@ const os = require("node:os");
 const { spawn, spawnSync } = require("node:child_process");
 const http = require("node:http");
 
-const VERSION = "1.0.0";
+const VERSION = "1.0.1";
 const ALLOWED_HOSTS = new Set([
   "youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com",
   "youtu.be", "www.youtu.be",
@@ -163,10 +163,15 @@ function buildCmd(url, type, quality, outdir, playlist, fps, hdr, idSuffix, clip
   // that's the authoritative channel; stdout stays as a fallback.
   if (pathFile) args.push("--print-to-file", "after_move:filepath", pathFile);
   const sdrF = "[dynamic_range!=HDR10][dynamic_range!=HDR][dynamic_range!=PQ]";
+  // HLS (m3u8) formats break --download-sections: yt-dlp delegates the cut to
+  // ffmpeg against the manifest, YouTube serves empty segments, and the merged
+  // file comes out AUDIO-ONLY (verified: format 616 vp09 premium -> video:0KiB).
+  // When trimming, stick to plain-HTTPS DASH formats instead.
+  const noHls = clip ? "[protocol!=m3u8][protocol!=m3u8_native]" : "";
   if (type === "mp3") {
-    args.push("-f", "bestaudio/best", "-x", "--audio-format", "mp3", "--audio-quality", quality + "K");
+    args.push("-f", `bestaudio${noHls}/best`, "-x", "--audio-format", "mp3", "--audio-quality", quality + "K");
   } else if (quality === "max") {
-    args.push("-f", hdr === false ? `bestvideo${sdrF}+bestaudio/best` : "bestvideo+bestaudio/best", "--merge-output-format", "mp4");
+    args.push("-f", hdr === false ? `bestvideo${sdrF}${noHls}+bestaudio${noHls}/best` : `bestvideo${noHls}+bestaudio${noHls}/best`, "--merge-output-format", "mp4");
   } else {
     const q = Number(quality);
     // "any" = no cap (best available), "min" = floor at 30 fps, numbers = cap.
@@ -176,8 +181,8 @@ function buildCmd(url, type, quality, outdir, playlist, fps, hdr, idSuffix, clip
     // height branch catches landscape. Each branch is a no-op for the other
     // orientation, so ordering is safe either way.
     args.push("-f", hdr === false
-      ? `bestvideo${sdrF}[width<=?${q}][height>?${q}]${fpsF}+bestaudio/bestvideo${sdrF}[height<=?${q}]${fpsF}+bestaudio/best`
-      : `bestvideo[width<=?${q}][height>?${q}]${fpsF}+bestaudio/bestvideo[height<=?${q}]${fpsF}+bestaudio/best`,
+      ? `bestvideo${sdrF}${noHls}[width<=?${q}][height>?${q}]${fpsF}+bestaudio${noHls}/bestvideo${sdrF}${noHls}[height<=?${q}]${fpsF}+bestaudio${noHls}/best`
+      : `bestvideo${noHls}[width<=?${q}][height>?${q}]${fpsF}+bestaudio${noHls}/bestvideo${noHls}[height<=?${q}]${fpsF}+bestaudio${noHls}/best`,
       "--merge-output-format", "mp4");
   }
   if (type === "mp4" && hdr !== false) args.push("--format-sort", "hdr");
