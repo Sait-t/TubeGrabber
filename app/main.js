@@ -7,7 +7,7 @@ const os = require("node:os");
 const { spawn, spawnSync } = require("node:child_process");
 const http = require("node:http");
 
-const VERSION = "1.0.21";
+const VERSION = "1.0.22";
 const BUILD_DATE = "Dec 23, 2026";
 // Stable taskbar identity on Windows (icon updates + grouping).
 // NOTE: removing this was tried in an unreleased experiment and made things
@@ -657,6 +657,12 @@ function syncShortcutIcons(theme) {
     walk(path.join(app.getPath("appData"), "Microsoft", "Windows", "Start Menu", "Programs"), 0);
     const desk = path.join(app.getPath("desktop"), "TubeGrab.lnk");
     if (fs.existsSync(desk)) lnks.push(desk);
+    const pinnedDir = path.join(app.getPath("appData"), "Microsoft", "Internet Explorer", "Quick Launch", "User Pinned", "TaskBar");
+    try {
+      for (const e of fs.readdirSync(pinnedDir, { withFileTypes: true })) {
+        if (e.isFile() && e.name.toLowerCase() === "tubegrab.lnk") lnks.push(path.join(pinnedDir, e.name));
+      }
+    } catch { /* pinned-taskbar folder may not exist */ }
     for (const l of lnks) {
       shell.writeShortcutLink(l, "update", { target: process.execPath, icon: ico, iconIndex: 0 });
       iconLog("lnk-icon " + theme + " -> " + l);
@@ -720,6 +726,16 @@ async function swapWindowForTheme(theme) {
   finally { windowSwapping = false; }
 }
 
+// Live button refresh WITHOUT touching the window: recreating the taskbar
+// button forces Windows to re-resolve the icon from the (just-updated)
+// shortcut registration. No renderer reload, no state loss, no boot overlay.
+// swapWindowForTheme above stays as the dormant fallback if this ever fails.
+function refreshTaskbarButton() {
+  if (!win || win.isDestroyed()) return;
+  win.setSkipTaskbar(true);
+  setTimeout(() => { if (win && !win.isDestroyed()) win.setSkipTaskbar(false); }, 100);
+}
+
 ipcMain.on("set-theme-icon", (_e, theme) => {
   if (THEME_LIST.includes(theme)) {
     lastTheme = theme;
@@ -729,9 +745,9 @@ ipcMain.on("set-theme-icon", (_e, theme) => {
     applyThemeIcon(theme);
     syncShortcutIcons(theme);
     if (theme !== winTheme) {
-      const first = winTheme === null; // renderer re-sends its theme on load; don't swap for that
+      const first = winTheme === null; // renderer re-sends its theme on load; don't act for that
       winTheme = theme;
-      if (!first) swapWindowForTheme(theme);
+      if (!first) refreshTaskbarButton();
     }
   }
 });
