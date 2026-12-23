@@ -45,11 +45,21 @@ function openInDesktopApp(url) {
 }
 
 async function init() {
-  // Theme follows the desktop app (it serves /theme.json on a fixed port).
+  // The desktop app serves /theme.json on a fixed port — reaching it means
+  // the app is running: green dot + sync its theme. Otherwise: gray dot.
+  const dot = $("app-dot");
   fetch("http://127.0.0.1:43117/theme.json")
     .then((r) => r.json())
-    .then((j) => applyTheme(j.theme))
-    .catch(() => applyTheme("bubblegum"));
+    .then((j) => {
+      applyTheme(j.theme);
+      dot.className = "dot ok";
+      dot.title = "TubeGrab app is running";
+    })
+    .catch(() => {
+      applyTheme("bubblegum");
+      dot.className = "dot";
+      dot.title = "TubeGrab app not running — launch it for hand-off";
+    });
 
   const url = await currentTabUrl();
   if (url) {

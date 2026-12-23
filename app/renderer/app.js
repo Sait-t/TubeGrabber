@@ -1368,6 +1368,14 @@ function init() {
   renderHistory();
 
   el("btn-theme").addEventListener("click", () => el("theme-row").classList.toggle("hidden"));
+  // Outside click closes the theme row; picking a swatch keeps it open.
+  document.addEventListener("click", (e) => {
+    const row = el("theme-row");
+    if (row.classList.contains("hidden")) return;
+    if (row.contains(e.target) || e.target.closest("#btn-theme")) return;
+    row.classList.add("hidden");
+  });
+  el("btn-coffee").addEventListener("click", () => window.tubeGrab.openExternal("https://buymeacoffee.com/saityavuz"));
   el("yt-url").addEventListener("input", onUrlInput);
   el("yt-url").addEventListener("keydown", (e) => { if (e.key === "Enter") onUrlInput(); });
   $$("#fmt-seg .seg-btn").forEach((b) =>

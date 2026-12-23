@@ -5,7 +5,23 @@ body { width: 360px; padding: 12px; }
 header { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
 .logo { width: 28px; height: 28px; border-radius: 8px; }
 h1 { font-size: 15px; }
-.tag { color: var(--mut); font-size: 11px; }
+#app-dot { margin-left: 2px; }
+
+/* Coffee pill — mirrors the desktop app's titlebar button */
+.tb-coffee {
+  margin-left: auto;
+  border: 1px solid color-mix(in srgb, var(--line) 75%, transparent);
+  background: color-mix(in srgb, var(--acc) 12%, transparent);
+  color: var(--txt);
+  border-radius: 999px;
+  padding: 1px 8px;
+  font-size: 13px;
+  line-height: 1.5;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+}
+.tb-coffee:hover { background: color-mix(in srgb, var(--acc) 26%, transparent); }
 
 #yt-url { width: 100%; margin-bottom: 8px; }
 

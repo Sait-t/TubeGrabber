@@ -609,6 +609,11 @@ ipcMain.on("set-theme-icon", (_e, theme) => {
   }
 });
 
+ipcMain.on("tb-open-external", (_e, url) => {
+  // Whitelist: only the donation page — never open arbitrary URLs from the renderer.
+  if (typeof url === "string" && url.startsWith("https://buymeacoffee.com/")) shell.openExternal(url);
+});
+
 /* ---------------- window ---------------- */
 
 // Serve the renderer over 127.0.0.1 so the page has a real http origin.

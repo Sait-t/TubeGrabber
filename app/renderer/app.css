@@ -660,12 +660,25 @@ body { height: 100vh; overflow: hidden; font-size: 14px; }
   border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
   user-select: none;
 }
-.tb-brand { display: flex; align-items: center; gap: 9px; }
+.tb-brand { display: flex; align-items: center; gap: 9px; flex: 1; min-width: 0; }
 .tb-brand img { width: 20px; height: 20px; border-radius: 6px; }
 .tb-brand span { font-weight: 700; font-size: 13.5px; letter-spacing: 0.02em; }
-.tb-controls { -webkit-app-region: no-drag; display: flex; gap: 6px; }
-#btn-theme { -webkit-app-region: no-drag; }
+.tb-controls { -webkit-app-region: no-drag; display: flex; gap: 6px; flex: 1; justify-content: flex-end; }
+#btn-theme { -webkit-app-region: no-drag; display: flex; align-items: center; justify-content: center; }
 .tb-brand .dot { margin-left: 2px; }
+.tb-coffee {
+  -webkit-app-region: no-drag;
+  margin-left: 8px;
+  border: 1px solid color-mix(in srgb, var(--line) 75%, transparent);
+  background: color-mix(in srgb, var(--acc) 12%, transparent);
+  color: var(--txt);
+  border-radius: 999px;
+  padding: 1px 8px;
+  font-size: 13px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+.tb-coffee:hover { background: color-mix(in srgb, var(--acc) 26%, transparent); }
 .tb-btn {
   width: 30px;
   height: 30px;
