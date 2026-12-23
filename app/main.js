@@ -7,7 +7,7 @@ const os = require("node:os");
 const { spawn, spawnSync } = require("node:child_process");
 const http = require("node:http");
 
-const VERSION = "1.0.10";
+const VERSION = "1.0.11";
 const BUILD_DATE = "Dec 23, 2026";
 // Stable taskbar identity on Windows (icon updates + grouping).
 app.setAppUserModelId("com.tubegrab.app");
@@ -605,12 +605,13 @@ ipcMain.on("set-theme-icon", (_e, theme) => {
   if (allowed.includes(theme)) {
     lastTheme = theme;
     if (win) {
-      const ico = path.join(__dirname, "icons", theme + ".ico");
-      // createFromPath resolves asar paths fine. createFromBuffer CANNOT decode
-      // ICO (returns 0x0 → empty image → silent no-op), and a raw asar path
-      // string fails too — that combination froze the taskbar icon in builds.
+      // asar-proof: fs reads asar fine and PNG decodes from a buffer.
+      // (ICO can't decode from a buffer and createFromPath can't read asar —
+      // that combination froze the icon in installed/portable builds.)
       try {
-        const img = nativeImage.createFromPath(ico);
+        const img = nativeImage.createFromBuffer(
+          fs.readFileSync(path.join(__dirname, "renderer", "icons", theme + ".png"))
+        );
         if (!img.isEmpty()) win.setIcon(img);
       } catch { /* ignore */ }
     }
