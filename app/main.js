@@ -7,7 +7,7 @@ const os = require("node:os");
 const { spawn, spawnSync } = require("node:child_process");
 const http = require("node:http");
 
-const VERSION = "1.0.4";
+const VERSION = "1.0.5";
 const ALLOWED_HOSTS = new Set([
   "youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com",
   "youtu.be", "www.youtu.be",
@@ -24,6 +24,7 @@ let FFMPEG = "";
 let FFPROBE = "";
 let win = null;
 let pickBusy = false;
+let lastTheme = "bubblegum"; // exposed to the extension at /theme.json
 const activeProcs = new Set();
 
 function trackProc(proc) {
@@ -598,10 +599,13 @@ ipcMain.on("tb-close", () => { if (win) win.close(); });
 // Fun bit: the window/taskbar icon follows the selected theme.
 ipcMain.on("set-theme-icon", (_e, theme) => {
   const allowed = ["bubblegum", "terminal", "paper", "mint", "lavender", "sunset", "ocean", "synthwave", "nord", "gold", "crimson", "sapphire", "berry"];
-  if (win && allowed.includes(theme)) {
-    const ico = path.join(__dirname, "icons", theme + ".ico");
-    // Never let a missing/unreadable icon kill the app (asar packaging bit us once).
-    try { if (fs.existsSync(ico)) win.setIcon(ico); } catch { /* ignore */ }
+  if (allowed.includes(theme)) {
+    lastTheme = theme;
+    if (win) {
+      const ico = path.join(__dirname, "icons", theme + ".ico");
+      // Never let a missing/unreadable icon kill the app (asar packaging bit us once).
+      try { if (fs.existsSync(ico)) win.setIcon(ico); } catch { /* ignore */ }
+    }
   }
 });
 
@@ -622,6 +626,12 @@ function startRendererServer() {
     const srv = http.createServer((req, res) => {
       try {
         const urlPath = decodeURIComponent(new URL(req.url, "http://127.0.0.1").pathname);
+        // The extension polls this to sync its theme with the app's.
+        if (urlPath === "/theme.json") {
+          res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+          res.end(JSON.stringify({ theme: lastTheme }));
+          return;
+        }
         const file = path.normalize(path.join(root, urlPath === "/" ? "index.html" : urlPath));
         if (file !== root && !file.startsWith(root + path.sep)) { res.writeHead(403); res.end(); return; }
         res.writeHead(200, {

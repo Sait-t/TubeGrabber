@@ -1,10 +1,8 @@
-// Optional in-page download button (toggle: popup → Settings → "Show download button").
-// Adds a floating button on YouTube video pages that opens the fullscreen view
-// pre-filled with the current URL.
+// Floating "open in app" button on YouTube video pages — sends the current
+// page to the TubeGrab desktop app via the tubegrab:// protocol.
 (() => {
   const BTN_ID = "tubegrab-fab";
   const STYLE_ID = "tubegrab-style";
-  let enabled = true;
 
   const isVideoPage = () => /^\/(watch|shorts|live|embed)\//.test(location.pathname);
 
@@ -29,47 +27,27 @@
   }
 
   function ensureButton() {
-    if (!enabled || !isVideoPage()) return;
+    if (!isVideoPage()) { removeButton(); return; }
     if (document.getElementById(BTN_ID)) return;
     injectStyle();
     const btn = document.createElement("button");
     btn.id = BTN_ID;
     btn.type = "button";
-    btn.title = "Download MP3 / MP4 (TubeGrab)";
-    btn.setAttribute("aria-label", "Download MP3 / MP4");
-    btn.textContent = "⬇";
+    btn.title = "Open in TubeGrab app";
+    btn.setAttribute("aria-label", "Open in TubeGrab app");
+    btn.textContent = "🖥";
     btn.addEventListener("click", () => {
-      chrome.runtime.sendMessage({ type: "open-fullscreen", url: location.href });
+      location.href = "tubegrab://open?url=" + encodeURIComponent(location.href);
     });
     document.body.appendChild(btn);
   }
 
-  function sync() {
-    if (!enabled || !isVideoPage()) {
-      removeButton();
-      return;
-    }
-    ensureButton();
-  }
-
-  chrome.storage.local.get("settings").then((stored) => {
-    const s = (stored && stored.settings) || {};
-    enabled = s.injectButton !== false;
-    sync();
-  });
-
-  chrome.storage.onChanged.addListener((changes, area) => {
-    if (area !== "local" || !changes.settings) return;
-    const s = changes.settings.newValue || {};
-    enabled = s.injectButton !== false;
-    sync();
-  });
-
+  ensureButton();
   // YouTube is a single-page app: re-check on navigation and DOM changes.
-  document.addEventListener("yt-navigate-finish", sync);
+  document.addEventListener("yt-navigate-finish", ensureButton);
   let t = null;
   new MutationObserver(() => {
     clearTimeout(t);
-    t = setTimeout(sync, 800);
+    t = setTimeout(ensureButton, 800);
   }).observe(document.documentElement, { childList: true, subtree: true });
 })();

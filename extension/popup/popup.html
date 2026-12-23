@@ -13,23 +13,11 @@
       <h1>TubeGrab</h1>
       <p class="tag">MP3 · MP4 · up to 4K</p>
     </div>
-    <span id="helper-dot" class="dot" title="Helper status"></span>
-    <button id="btn-theme" class="btn ghost icon-btn" title="Theme" type="button">🎨</button>
   </header>
-
-  <div id="theme-row" class="theme-row hidden">
-    <span class="lbl" style="margin:0">Theme</span>
-    <div id="theme-swatches" class="swatches"></div>
-  </div>
-
-  <div id="banner" class="banner hidden"></div>
 
   <section class="card">
     <label class="lbl" for="yt-url">YouTube link</label>
-    <div class="row">
-      <input id="yt-url" type="text" placeholder="Paste a YouTube link…" spellcheck="false">
-      <button id="btn-detect" class="btn ghost" title="Use the current browser tab">⤓</button>
-    </div>
+    <input id="yt-url" type="text" placeholder="Paste a YouTube link…" spellcheck="false">
     <div id="yt-info" class="video hidden">
       <img id="yt-thumb" alt="">
       <div class="vmeta">
@@ -39,36 +27,7 @@
     </div>
   </section>
 
-  <section class="card">
-    <div class="seg" id="fmt-seg">
-      <button class="seg-btn active" data-fmt="mp3" type="button">MP3</button>
-      <button class="seg-btn" data-fmt="mp4" type="button">MP4</button>
-    </div>
-    <div id="panel-mp3" class="panel"><div class="chips" id="bitrates"></div></div>
-    <div id="panel-mp4" class="panel hidden"><div class="chips" id="heights"></div></div>
-  </section>
-
-  <button id="btn-download" class="btn primary big" type="button">Download MP3 · 192 kbps</button>
-
-  <section id="job" class="card hidden">
-    <div class="row space"><span id="job-stage"></span><span id="job-pct"></span></div>
-    <div class="bar"><div id="job-fill" class="fill"></div></div>
-    <div id="job-file" class="file"></div>
-  </section>
-
-  <footer>
-    <button id="btn-open-app" class="btn ghost" type="button" title="Launch the TubeGrab desktop app with this page">🖥 Open in app</button>
-    <button id="btn-fullscreen" class="btn ghost" type="button">⛶ Fullscreen view</button>
-    <button id="btn-settings" class="btn ghost" type="button">⚙</button>
-  </footer>
-
-  <section id="settings" class="card hidden">
-    <span class="lbl">Settings</span>
-    <label class="toggle"><span>Show download button on YouTube pages</span><input id="set-inject" type="checkbox"></label>
-    <label class="toggle"><span>Helper port</span><input id="set-port" type="number" min="1" max="65535"></label>
-    <button id="btn-save-settings" class="btn" type="button">Save settings</button>
-    <p class="hint">The helper must be running: <code>helper/start-helper.bat</code> (or <code>python helper/server.py</code>).</p>
-  </section>
+  <button id="btn-open-app" class="btn primary big" type="button">🖥 Open in TubeGrab app</button>
 
   <script type="module" src="../lib/app.js"></script>
 </body>

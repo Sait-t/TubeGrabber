@@ -269,6 +269,29 @@
   --lbl-transform: uppercase;
 }
 
+[data-theme="berry"] {
+  --bg: #1c0f16;
+  --bg-extra: radial-gradient(1000px 460px at 85% -10%, rgba(214, 51, 108, 0.16) 0%, transparent 60%),
+               radial-gradient(820px 420px at -10% 110%, rgba(142, 207, 232, 0.10) 0%, transparent 55%);
+  --card: rgba(43, 22, 34, 0.72);
+  --card-blur: blur(14px) saturate(1.25);
+  --line: rgba(255, 92, 138, 0.28);
+  --txt: #ffe4ef;
+  --mut: #b58399;
+  --acc: #ff5c8a;
+  --acc2: #8ecfe8;
+  --acc-grad: linear-gradient(135deg, #d6336c 0%, #ff5c8a 50%, #8ecfe8 100%);
+  --on-acc: #ffffff;
+  --ok: #3ecf8e;
+  --bad: #ff4d6d;
+  --track: rgba(255, 92, 138, 0.16);
+  --radius: 16px;
+  --radius-sm: 11px;
+  --shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+  --font: "Segoe UI", system-ui, sans-serif;
+  --lbl-transform: uppercase;
+}
+
 /* ============ BASE ============ */
 
 * { box-sizing: border-box; margin: 0; padding: 0; }

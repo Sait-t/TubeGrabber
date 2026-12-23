@@ -6,12 +6,10 @@ header { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
 .logo { width: 28px; height: 28px; border-radius: 8px; }
 h1 { font-size: 15px; }
 .tag { color: var(--mut); font-size: 11px; }
-.dot { margin-left: auto; }
-header .icon-btn { margin-left: auto; }
-header .icon-btn + .dot { margin-left: 0; }
+
+#yt-url { width: 100%; margin-bottom: 8px; }
 
 .video img { width: 84px; }
 .vtitle { font-size: 12.5px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 
-footer { display: flex; gap: 8px; }
-footer .btn { flex: 1; }
+#btn-open-app { width: 100%; margin-top: 4px; }
