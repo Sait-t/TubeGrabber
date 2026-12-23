@@ -7,7 +7,7 @@ const os = require("node:os");
 const { spawn, spawnSync } = require("node:child_process");
 const http = require("node:http");
 
-const VERSION = "1.0.24";
+const VERSION = "1.0.25";
 const BUILD_DATE = "Dec 23, 2026";
 // Stable taskbar identity on Windows (icon updates + grouping).
 // NOTE: removing this was tried in an unreleased experiment and made things
@@ -743,6 +743,37 @@ async function swapWindowForTheme(theme) {
   finally { windowSwapping = false; }
 }
 
+// Live taskbar-button refresh WITHOUT touching the window: the shortcut icon
+// was just rewritten, so broadcast the change and recreate the button (skip
+// on -> off). Single-flight: overlapping requests coalesce into one cycle.
+let tbToggling = false;
+let tbPending = false;
+
+function refreshTaskbarButton() {
+  if (tbToggling) { tbPending = true; return; }
+  tbToggling = true;
+  iconLog("tb-cycle start " + lastTheme);
+  try {
+    spawn("powershell.exe", ["-NoProfile", "-Command",
+      "Add-Type -MemberDefinition '[DllImport(\"shell32.dll\")] public static extern void SHChangeNotify(int a, int b, IntPtr c, IntPtr d);' -Name N -Namespace W; [W.N]::SHChangeNotify(0x08000000, 0, [IntPtr]::Zero, [IntPtr]::Zero)"],
+      { stdio: "ignore", windowsHide: true }).on("error", () => { });
+  } catch { }
+  setTimeout(() => {
+    if (!win || win.isDestroyed()) { tbToggling = false; return; }
+    win.setSkipTaskbar(true);
+    setTimeout(() => {
+      if (win && !win.isDestroyed()) {
+        win.setSkipTaskbar(false);
+        iconLog("tb-cycle off " + lastTheme);
+      }
+      setTimeout(() => {
+        tbToggling = false;
+        if (tbPending) { tbPending = false; refreshTaskbarButton(); }
+      }, 150);
+    }, 120);
+  }, 350);
+}
+
 
 ipcMain.on("set-theme-icon", (_e, theme) => {
   if (THEME_LIST.includes(theme)) {
@@ -753,9 +784,9 @@ ipcMain.on("set-theme-icon", (_e, theme) => {
     applyThemeIcon(theme);
     syncShortcutIcons(theme);
     if (theme !== winTheme) {
-      const first = winTheme === null; // renderer re-sends its theme on load; don't swap for that
+      const first = winTheme === null; // renderer re-sends its theme on load; don't act for that
       winTheme = theme;
-      if (!first) swapWindowForTheme(theme);
+      if (!first) refreshTaskbarButton();
     }
   }
 });
