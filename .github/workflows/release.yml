@@ -9,58 +9,6 @@ permissions:
   contents: write
 
 jobs:
-  mac:
-    runs-on: macos-latest
-    defaults:
-      run:
-        working-directory: app
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: app/package-lock.json
-
-      - run: npm ci
-
-      - name: Generate .icns from icon.ico
-        run: |
-          python3 -m venv /tmp/icv
-          /tmp/icv/bin/pip install --quiet pillow
-          /tmp/icv/bin/python - <<'PY'
-          from PIL import Image
-          import os
-          ico = Image.open("icon.ico")
-          sizes = ico.info.get("sizes") or [(ico.width, ico.height)]
-          best = max(sizes, key=lambda s: s[0] * s[1])
-          ico.size = best
-          img = ico.convert("RGBA").resize((1024, 1024), Image.LANCZOS)
-          os.makedirs("icon.iconset", exist_ok=True)
-          for name, dim in [
-              ("icon_16x16", 16), ("icon_16x16@2x", 32),
-              ("icon_32x32", 32), ("icon_32x32@2x", 64),
-              ("icon_128x128", 128), ("icon_128x128@2x", 256),
-              ("icon_256x256", 256), ("icon_256x256@2x", 512),
-              ("icon_512x512", 512), ("icon_512x512@2x", 1024),
-          ]:
-              img.resize((dim, dim), Image.LANCZOS).save(f"icon.iconset/{name}.png")
-          PY
-          iconutil -c icns icon.iconset -o icon.icns
-
-      - name: Build universal macOS app
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: "false"
-        run: npx electron-builder --mac --universal --publish never
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: mac
-          path: |
-            app/dist/*.zip
-            app/dist/*.dmg
-
   windows:
     runs-on: windows-latest
     defaults:
@@ -80,37 +28,20 @@ jobs:
       - name: Build portable Windows app
         run: npx electron-builder --win --publish never
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: windows
-          path: app/dist/*.exe
-
-  release:
-    needs: [mac, windows]
-    runs-on: ubuntu-latest
-    if: startsWith(github.ref, 'refs/tags/')
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: '*'
-          path: dist
-          merge-multiple: true
-
       - name: Create/update GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
           NOTES: |
-            Unsigned build (no code-signing certificate).
+            Unsigned Windows build (no code-signing certificate).
 
-            **macOS** (universal — Apple Silicon + Intel): right-click the app → Open, or System Settings → Privacy & Security → Open Anyway, on first launch.
-            **Windows**: SmartScreen may warn → More info → Run anyway.
+            **Windows**: if SmartScreen appears, click More info → Run anyway.
 
-            yt-dlp & ffmpeg are bundled inside the app — nothing extra to download.
+            Portable single-file app. yt-dlp & ffmpeg are bundled inside — nothing extra to download.
         run: |
           TAG="${GITHUB_REF_NAME}"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release edit "$TAG" --notes "$NOTES"
           else
-            gh release create "$TAG" --title "TubeGrab $TAG" --notes "$NOTES"
+            gh release create "$TAG" --title "TubeGrab $TAG (Windows)" --notes "$NOTES"
           fi
-          gh release upload "$TAG" dist/* --clobber
+          gh release upload "$TAG" dist/*.exe --clobber
