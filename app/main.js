@@ -7,7 +7,7 @@ const os = require("node:os");
 const { spawn, spawnSync } = require("node:child_process");
 const http = require("node:http");
 
-const VERSION = "1.0.22";
+const VERSION = "1.0.23";
 const BUILD_DATE = "Dec 23, 2026";
 // Stable taskbar identity on Windows (icon updates + grouping).
 // NOTE: removing this was tried in an unreleased experiment and made things
@@ -641,8 +641,18 @@ function syncShortcutIcons(theme) {
   try {
     const dir = path.join(app.getPath("userData"), "shortcut-icons");
     fs.mkdirSync(dir, { recursive: true });
-    const ico = path.join(dir, theme + ".ico");
+    // Unique path per switch: Windows caches taskbar icons per icon path, so
+    // re-pointing the shortcut at an already-resolved .ico returns the stale
+    // entry. A never-used path always resolves fresh.
+    const ico = path.join(dir, theme + "-" + Date.now() + ".ico");
     fs.copyFileSync(path.join(__dirname, "icons", theme + ".ico"), ico);
+    // prune: keep the 3 newest .ico files, drop the rest
+    try {
+      const old = fs.readdirSync(dir).filter((f) => f.endsWith(".ico"))
+        .map((f) => ({ f, t: fs.statSync(path.join(dir, f)).mtimeMs }))
+        .sort((a, b) => b.t - a.t);
+      for (const o of old.slice(3)) { try { fs.unlinkSync(path.join(dir, o.f)); } catch { } }
+    } catch { }
     const lnks = [];
     const walk = (d, depth) => {
       if (depth > 3) return;
@@ -732,8 +742,13 @@ async function swapWindowForTheme(theme) {
 // swapWindowForTheme above stays as the dormant fallback if this ever fails.
 function refreshTaskbarButton() {
   if (!win || win.isDestroyed()) return;
-  win.setSkipTaskbar(true);
-  setTimeout(() => { if (win && !win.isDestroyed()) win.setSkipTaskbar(false); }, 100);
+  // small delay: let Explorer settle on the freshly written shortcut before
+  // the button is recreated, so re-resolution reads the new icon target
+  setTimeout(() => {
+    if (!win || win.isDestroyed()) return;
+    win.setSkipTaskbar(true);
+    setTimeout(() => { if (win && !win.isDestroyed()) win.setSkipTaskbar(false); }, 100);
+  }, 150);
 }
 
 ipcMain.on("set-theme-icon", (_e, theme) => {
