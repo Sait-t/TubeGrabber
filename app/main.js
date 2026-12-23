@@ -1,13 +1,15 @@
 // TubeGrab — Electron main process.
 // Native window + local yt-dlp/ffmpeg bridge. No external server, no browser tab.
-const { app, BrowserWindow, ipcMain, dialog, shell, screen } = require("electron");
+const { app, BrowserWindow, ipcMain, dialog, shell, screen, nativeImage } = require("electron");
 const path = require("node:path");
 const fs = require("node:fs");
 const os = require("node:os");
 const { spawn, spawnSync } = require("node:child_process");
 const http = require("node:http");
 
-const VERSION = "1.0.7";
+const VERSION = "1.0.8";
+// Stable taskbar identity on Windows (icon updates + grouping).
+app.setAppUserModelId("com.tubegrab.app");
 const ALLOWED_HOSTS = new Set([
   "youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com",
   "youtu.be", "www.youtu.be",
@@ -603,8 +605,12 @@ ipcMain.on("set-theme-icon", (_e, theme) => {
     lastTheme = theme;
     if (win) {
       const ico = path.join(__dirname, "icons", theme + ".ico");
-      // Never let a missing/unreadable icon kill the app (asar packaging bit us once).
-      try { if (fs.existsSync(ico)) win.setIcon(ico); } catch { /* ignore */ }
+      // Read via fs (works inside asar) and hand Electron a buffer — win.setIcon
+      // with a raw asar path fails silently, which is why theme icons stopped
+      // changing in packaged builds.
+      try {
+        if (fs.existsSync(ico)) win.setIcon(nativeImage.createFromBuffer(fs.readFileSync(ico)));
+      } catch { /* ignore */ }
     }
   }
 });

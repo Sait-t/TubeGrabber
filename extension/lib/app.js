@@ -7,7 +7,13 @@ const APP_THEMES = ["bubblegum", "terminal", "paper", "mint", "lavender", "sunse
   "ocean", "synthwave", "nord", "gold", "crimson", "sapphire", "berry"];
 
 function applyTheme(t) {
-  document.documentElement.dataset.theme = APP_THEMES.includes(t) ? t : "bubblegum";
+  const name = APP_THEMES.includes(t) ? t : "bubblegum";
+  document.documentElement.dataset.theme = name;
+  // Keep the toolbar icon + popup logo in sync with the active theme.
+  const src = "icons/themes/" + name + ".png";
+  const logo = document.querySelector(".logo");
+  if (logo) logo.src = "../" + src;
+  try { chrome.action.setIcon({ path: src }); } catch { /* action API unavailable */ }
 }
 
 async function currentTabUrl() {
