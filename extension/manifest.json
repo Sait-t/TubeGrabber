@@ -1,0 +1,31 @@
+{
+  "manifest_version": 3,
+  "name": "TubeGrab — YouTube MP3 / MP4 Downloader",
+  "short_name": "TubeGrab",
+  "version": "1.0.0",
+  "description": "Download MP3 (adjustable bitrate) and MP4 (up to 4K) from YouTube links via a local yt-dlp helper. Auto-detects the current page; works from the popup, an injected button, or a fullscreen view.",
+  "permissions": ["tabs", "storage"],
+  "host_permissions": ["http://127.0.0.1/*", "http://localhost/*"],
+  "background": { "service_worker": "background.js" },
+  "action": {
+    "default_title": "TubeGrab — download MP3 / MP4",
+    "default_popup": "popup/popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://www.youtube.com/*", "https://m.youtube.com/*"],
+      "js": ["content/inject.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

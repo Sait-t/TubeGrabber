@@ -1,0 +1,51 @@
+{
+  "name": "tubegrab",
+  "productName": "TubeGrab",
+  "version": "1.0.0",
+  "description": "Download MP3 / MP4 from YouTube — cute, fast, no browser needed",
+  "main": "main.js",
+  "author": "TubeGrab",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-packager . TubeGrab --platform=win32 --arch=x64 --out=dist --icon=icon.ico --overwrite --no-asar --ignore=dist"
+  },
+  "devDependencies": {
+    "@electron/packager": "^20.3.1",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "electron-packager": "^17.1.2"
+  },
+  "build": {
+    "appId": "com.tubegrab.app",
+    "productName": "TubeGrab",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "renderer/**/*",
+      "bin/**/*",
+      "icon.ico",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        "portable"
+      ],
+      "icon": "icon.ico"
+    },
+    "mac": {
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "icon": "icon.icns",
+      "category": "public.app-category.utilities"
+    },
+    "portable": {
+      "artifactName": "TubeGrab.exe"
+    }
+  }
+}

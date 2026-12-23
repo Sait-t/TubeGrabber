@@ -1,0 +1,72 @@
+name: Apple release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  mac:
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - run: npm ci
+
+      - name: Generate .icns from icon.ico
+        run: |
+          python3 -m pip install --quiet pillow
+          python3 - <<'PY'
+          from PIL import Image
+          import os
+          ico = Image.open("icon.ico")
+          sizes = ico.info.get("sizes") or [(ico.width, ico.height)]
+          best = max(sizes, key=lambda s: s[0] * s[1])
+          ico.size = best
+          img = ico.convert("RGBA").resize((1024, 1024), Image.LANCZOS)
+          os.makedirs("icon.iconset", exist_ok=True)
+          for name, dim in [
+              ("icon_16x16", 16), ("icon_16x16@2x", 32),
+              ("icon_32x32", 32), ("icon_32x32@2x", 64),
+              ("icon_128x128", 128), ("icon_128x128@2x", 256),
+              ("icon_256x256", 256), ("icon_256x256@2x", 512),
+              ("icon_512x512", 512), ("icon_512x512@2x", 1024),
+          ]:
+              img.resize((dim, dim), Image.LANCZOS).save(f"icon.iconset/{name}.png")
+          PY
+          iconutil -c icns icon.iconset -o icon.icns
+
+      - name: Build universal macOS app
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: npx electron-builder --mac --universal --publish never
+
+      - name: Upload artifacts (manual run)
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: tubegrab-mac
+          path: |
+            app/dist/*.zip
+            app/dist/*.dmg
+
+      - name: Create GitHub release (tagged run)
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/*.zip dist/*.dmg \
+            --title "TubeGrab $GITHUB_REF_NAME (macOS)" \
+            --notes "Unsigned universal macOS build (Apple Silicon + Intel). First launch: right-click the app -> Open, or System Settings -> Privacy & Security -> Open Anyway."
