@@ -7,7 +7,7 @@ const os = require("node:os");
 const { spawn, spawnSync } = require("node:child_process");
 const http = require("node:http");
 
-const VERSION = "1.0.3";
+const VERSION = "1.0.4";
 const ALLOWED_HOSTS = new Set([
   "youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com",
   "youtu.be", "www.youtu.be",
@@ -660,7 +660,11 @@ const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
   app.quit();
 } else {
-  app.setAsDefaultProtocolClient(PROTOCOL);
+  // Portable exes run from a random temp dir that is deleted on exit —
+  // registering process.execPath there breaks the protocol the moment the
+  // app closes. electron-builder's portable target exposes the real file
+  // via PORTABLE_EXECUTABLE_FILE; prefer it, fall back to execPath.
+  app.setAsDefaultProtocolClient(PROTOCOL, process.env.PORTABLE_EXECUTABLE_FILE || process.execPath);
   app.on("second-instance", (_e, argv) => {
     if (win) {
       if (win.isMinimized()) win.restore();
