@@ -7,7 +7,7 @@ const os = require("node:os");
 const { spawn, spawnSync } = require("node:child_process");
 const http = require("node:http");
 
-const VERSION = "1.0.23";
+const VERSION = "1.0.24";
 const BUILD_DATE = "Dec 23, 2026";
 // Stable taskbar identity on Windows (icon updates + grouping).
 // NOTE: removing this was tried in an unreleased experiment and made things
@@ -722,8 +722,15 @@ async function swapWindowForTheme(theme) {
     const queueSave = () => { clearTimeout(saveTimer); saveTimer = setTimeout(saveBounds, 500); };
     nw.on("resize", queueSave);
     nw.on("move", queueSave);
-    nw.loadURL(rendererUrl);
-    await new Promise((res) => nw.once("ready-to-show", res));
+    nw.loadURL(rendererUrl + "?swap=1");
+    // Show only once the new window is FULLY loaded (skeleton first-paint would
+    // read as a "reload"); ready-to-show guarantees a painted frame, the 3s cap
+    // guarantees the swap can never hang on a slow load.
+    const loaded = new Promise((res) => nw.webContents.once("did-finish-load", res));
+    await Promise.race([
+      Promise.all([loaded, new Promise((res) => nw.once("ready-to-show", res))]),
+      new Promise((res) => setTimeout(res, 3000)),
+    ]);
     if (wasMax) nw.maximize();
     nw.show();
     nw.focus();
@@ -736,20 +743,6 @@ async function swapWindowForTheme(theme) {
   finally { windowSwapping = false; }
 }
 
-// Live button refresh WITHOUT touching the window: recreating the taskbar
-// button forces Windows to re-resolve the icon from the (just-updated)
-// shortcut registration. No renderer reload, no state loss, no boot overlay.
-// swapWindowForTheme above stays as the dormant fallback if this ever fails.
-function refreshTaskbarButton() {
-  if (!win || win.isDestroyed()) return;
-  // small delay: let Explorer settle on the freshly written shortcut before
-  // the button is recreated, so re-resolution reads the new icon target
-  setTimeout(() => {
-    if (!win || win.isDestroyed()) return;
-    win.setSkipTaskbar(true);
-    setTimeout(() => { if (win && !win.isDestroyed()) win.setSkipTaskbar(false); }, 100);
-  }, 150);
-}
 
 ipcMain.on("set-theme-icon", (_e, theme) => {
   if (THEME_LIST.includes(theme)) {
@@ -760,9 +753,9 @@ ipcMain.on("set-theme-icon", (_e, theme) => {
     applyThemeIcon(theme);
     syncShortcutIcons(theme);
     if (theme !== winTheme) {
-      const first = winTheme === null; // renderer re-sends its theme on load; don't act for that
+      const first = winTheme === null; // renderer re-sends its theme on load; don't swap for that
       winTheme = theme;
-      if (!first) refreshTaskbarButton();
+      if (!first) swapWindowForTheme(theme);
     }
   }
 });

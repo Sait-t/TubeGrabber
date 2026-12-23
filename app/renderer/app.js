@@ -146,6 +146,10 @@ function toast(msg, kind, opts) {
 
 /* ---------- bootstrap (first-run tools) ---------- */
 
+// Window-recreation theme swaps load with ?swap=1: tools are already ready,
+// so never flash the boot overlay in that mode.
+const SWAP_MODE = /[?&]swap=1/.test(location.search);
+
 async function pollBoot() {
   try {
     const boot = await window.tubeGrab.bootstrap();
@@ -161,7 +165,7 @@ async function pollBoot() {
       S.toolsReady = true;
       return;
     }
-    box.classList.remove("hidden");
+    if (!SWAP_MODE) box.classList.remove("hidden");
     el("boot-stage").textContent = boot.error
       ? "Setup problem: " + boot.error
       : "Preparing TubeGrab… " + boot.stage;
@@ -172,7 +176,7 @@ async function pollBoot() {
   } catch (err) {
     // window.tubeGrab missing / IPC broken — don't loop forever with a stale hint.
     console.error("pollBoot failed:", err);
-    el("bootstrap").classList.remove("hidden");
+    if (!SWAP_MODE) el("bootstrap").classList.remove("hidden");
     el("boot-stage").textContent = "Starting… (couldn't reach the app core)";
     el("boot-hint").textContent = "Restart TubeGrab. If this persists, the build is broken — repackage with npm run dist.";
   }
