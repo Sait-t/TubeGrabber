@@ -675,11 +675,15 @@ const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
   app.quit();
 } else {
-  // Portable exes run from a random temp dir that is deleted on exit —
-  // registering process.execPath there breaks the protocol the moment the
-  // app closes. electron-builder's portable target exposes the real file
-  // via PORTABLE_EXECUTABLE_FILE; prefer it, fall back to execPath.
-  app.setAsDefaultProtocolClient(PROTOCOL, process.env.PORTABLE_EXECUTABLE_FILE || process.execPath);
+  // Only packaged builds claim the protocol: a dev run (bare electron.exe)
+  // would hijack tubegrab:// and fail with "Unable to find Electron app".
+  if (app.isPackaged) {
+    // Portable exes run from a random temp dir that is deleted on exit —
+    // registering process.execPath there breaks the protocol the moment the
+    // app closes. electron-builder's portable target exposes the real file
+    // via PORTABLE_EXECUTABLE_FILE; prefer it, fall back to execPath.
+    app.setAsDefaultProtocolClient(PROTOCOL, process.env.PORTABLE_EXECUTABLE_FILE || process.execPath);
+  }
   app.on("second-instance", (_e, argv) => {
     if (win) {
       if (win.isMinimized()) win.restore();

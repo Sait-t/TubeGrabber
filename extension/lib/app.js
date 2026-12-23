@@ -62,15 +62,18 @@ async function init() {
     });
 
   const url = await currentTabUrl();
-  if (url) {
-    $("yt-url").value = url;
-    showVideoInfo(url);
+  // Only real web pages are meaningful hand-offs (chrome:// and extension
+  // pages would just confuse the desktop app).
+  const page = /^https?:\/\//i.test(url) ? url : "";
+  if (url) $("yt-url").value = url;
+  if (page) {
+    showVideoInfo(page);
     // Clicking the icon == "send this page to the app".
-    openInDesktopApp(url);
+    openInDesktopApp(page);
   }
   $("btn-open-app").addEventListener("click", () => {
-    const v = $("yt-url").value.trim() || url;
-    if (v) openInDesktopApp(v);
+    const v = $("yt-url").value.trim();
+    if (/^https?:\/\//i.test(v)) openInDesktopApp(v);
   });
 }
 
