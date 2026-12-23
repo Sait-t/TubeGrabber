@@ -143,7 +143,7 @@ function buildOptions() {
       btn.className = "chip";
       btn.textContent = b + "k";
       btn.dataset.b = String(b);
-      btn.addEventListener("click", () => { S.bitrate = b; renderSelection(); });
+      btn.addEventListener("click", () => { S.bitrate = b; renderSelection(); saveSelection(); });
       bc.appendChild(btn);
     });
   }
@@ -155,7 +155,7 @@ function buildOptions() {
       btn.className = "chip";
       btn.textContent = h.label;
       btn.dataset.v = String(h.value);
-      btn.addEventListener("click", () => { S.height = h.value; renderSelection(); });
+      btn.addEventListener("click", () => { S.height = h.value; renderSelection(); saveSelection(); });
       hc.appendChild(btn);
     });
   }
@@ -326,12 +326,23 @@ async function loadSettings() {
   const stored = await chrome.storage.local.get("settings");
   const s = stored.settings || {};
   S.port = Number(s.port) || 8765;
+  // Remember the last format pick too — the popup resets otherwise.
+  if (s.type === "mp3" || s.type === "mp4") S.type = s.type;
+  if (BITRATES.includes(s.bitrate)) S.bitrate = s.bitrate;
+  if (HEIGHTS.some((h) => h.value === s.height)) S.height = s.height;
   api.setPort(S.port);
   applyTheme(s.theme || "bubblegum");
   const p = el("set-port");
   if (p) p.value = S.port;
   const i = el("set-inject");
   if (i) i.checked = s.injectButton !== false;
+}
+
+async function saveSelection() {
+  const stored = await chrome.storage.local.get("settings");
+  const s = stored.settings || {};
+  s.type = S.type; s.bitrate = S.bitrate; s.height = S.height;
+  await chrome.storage.local.set({ settings: s });
 }
 
 async function saveSettings() {
@@ -390,7 +401,7 @@ async function openInDesktopApp() {
   document.body.appendChild(a);
   a.click();
   a.remove();
-  banner("Handed off to the TubeGrab desktop app.", "ok");
+  banner("Opening TubeGrab desktop app…", "ok");
 }
 
 /* ---------- wiring ---------- */
@@ -402,7 +413,7 @@ function wire() {
   });
   el("btn-detect").addEventListener("click", () => detectCurrentTab());
   $$("#fmt-seg .seg-btn").forEach((b) =>
-    b.addEventListener("click", () => { S.type = b.dataset.fmt; renderSelection(); }));
+    b.addEventListener("click", () => { S.type = b.dataset.fmt; renderSelection(); saveSelection(); }));
   el("btn-download").addEventListener("click", () => startDownload());
 
   const oa = el("btn-open-app");
@@ -436,6 +447,9 @@ async function init() {
   } else {
     await detectCurrentTab();
   }
+  // Popup opened = user wants the app: hand off the current page immediately.
+  // (The fullscreen view is opened deliberately, so it must NOT auto-launch.)
+  if (el("btn-fullscreen")) openInDesktopApp();
   checkHelper(false);
 }
 
