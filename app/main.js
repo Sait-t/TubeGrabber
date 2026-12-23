@@ -614,6 +614,41 @@ ipcMain.on("tb-open-external", (_e, url) => {
   if (typeof url === "string" && url.startsWith("https://buymeacoffee.com/")) shell.openExternal(url);
 });
 
+/* ---------------- update check ---------------- */
+
+const LATEST_RELEASE_API = "https://api.github.com/repos/Sait-t/TubeGrabber/releases/latest";
+
+function isNewer(latest, current) {
+  const a = String(latest).split(".").map(Number);
+  const b = String(current).split(".").map(Number);
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    if ((a[i] || 0) > (b[i] || 0)) return true;
+    if ((a[i] || 0) < (b[i] || 0)) return false;
+  }
+  return false;
+}
+
+// Silent by design: private repo, offline, rate-limited — all just skip.
+async function checkForUpdate() {
+  if (!app.isPackaged) return; // never nag in dev runs
+  try {
+    const r = await fetch(LATEST_RELEASE_API, { headers: { "User-Agent": "TubeGrab", Accept: "application/vnd.github+json" } });
+    if (!r.ok) return;
+    const j = await r.json();
+    const tag = String(j.tag_name || "").replace(/^v/, "");
+    if (!tag || !isNewer(tag, VERSION)) return;
+    const { response } = await dialog.showMessageBox(win, {
+      type: "info",
+      title: "Update available",
+      message: `TubeGrab ${tag} is available (you have ${VERSION}).`,
+      detail: "Download the new installer from the release page?",
+      buttons: ["Download", "Later"],
+      defaultId: 0,
+    });
+    if (response === 0 && j.html_url) shell.openExternal(j.html_url);
+  } catch { /* offline — stay silent */ }
+}
+
 /* ---------------- window ---------------- */
 
 // Serve the renderer over 127.0.0.1 so the page has a real http origin.
@@ -711,6 +746,7 @@ if (!gotLock) {
     });
     win.loadURL("http://127.0.0.1:" + (await startRendererServer()).address().port + "/index.html");
     ensureTools();
+    setTimeout(checkForUpdate, 4000); // don't compete with startup
     // Cold-start protocol hand-off: deliver the URL once the renderer is up.
     win.webContents.once("did-finish-load", () => {
       if (pendingProtoUrl) {
