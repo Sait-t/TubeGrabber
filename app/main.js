@@ -7,7 +7,7 @@ const os = require("node:os");
 const { spawn, spawnSync } = require("node:child_process");
 const http = require("node:http");
 
-const VERSION = "1.0.16";
+const VERSION = "1.0.17";
 const BUILD_DATE = "Dec 23, 2026";
 // Stable taskbar identity on Windows (icon updates + grouping).
 app.setAppUserModelId("com.tubegrab.app");
@@ -617,6 +617,15 @@ function applyThemeIcon(theme) {
   } catch (e) { iconLog("ERR " + theme + " " + ((e && e.message) || e)); }
 }
 
+function themeIconNative(theme) {
+  try {
+    const img = nativeImage.createFromBuffer(
+      fs.readFileSync(path.join(__dirname, "renderer", "icons", (theme || "bubblegum") + ".png"))
+    );
+    return img.isEmpty() ? path.join(__dirname, "icon.ico") : img;
+  } catch { return path.join(__dirname, "icon.ico"); }
+}
+
 ipcMain.on("set-theme-icon", (_e, theme) => {
   const allowed = ["bubblegum", "terminal", "paper", "mint", "lavender", "sunset", "ocean", "synthwave", "nord", "gold", "crimson", "sapphire", "berry"];
   if (allowed.includes(theme)) {
@@ -835,6 +844,7 @@ if (!gotLock) {
 
   app.whenReady().then(async () => {
     const saved = loadSavedBounds();
+    const st0 = loadSettings();
     win = new BrowserWindow({
       width: saved ? saved.width : 1180,
       height: saved ? saved.height : 780,
@@ -843,7 +853,7 @@ if (!gotLock) {
       minHeight: 520,
       frame: false,
       backgroundColor: "#fff7fb",
-      icon: path.join(__dirname, "icon.ico"),
+      icon: themeIconNative(st0.theme),
       webPreferences: {
         preload: path.join(__dirname, "preload.js"),
         contextIsolation: true,
@@ -852,10 +862,8 @@ if (!gotLock) {
       },
     });
     if (saved && saved.maximized) win.maximize();
-    // Theme icon at startup too (renderer timing can vary between launches),
-    // re-asserted on show/focus/after-load: some Windows builds only refresh
-    // the taskbar icon once the window is fully visible.
-    const st0 = loadSettings();
+    // Theme icon re-asserted after show/focus/load: some Windows builds only
+    // refresh the taskbar icon once the window is fully visible.
     if (st0.theme) applyThemeIcon(st0.theme);
     const reassert = () => applyThemeIcon(loadSettings().theme || lastTheme);
     win.webContents.on("did-finish-load", reassert);
