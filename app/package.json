@@ -30,6 +30,9 @@
       "icon.ico",
       "package.json"
     ],
+    "asarUnpack": [
+      "bin/**"
+    ],
     "win": {
       "target": [
         "portable"
@@ -45,7 +48,7 @@
       "category": "public.app-category.utilities"
     },
     "portable": {
-      "artifactName": "TubeGrab.exe"
+      "artifactName": "${productName}-${version}-win-x64.exe"
     }
   }
 }

@@ -1,4 +1,4 @@
-name: Apple release
+name: Release
 
 on:
   push:
@@ -54,20 +54,63 @@ jobs:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
         run: npx electron-builder --mac --universal --publish never
 
-      - name: Upload artifacts (manual run)
-        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
-          name: tubegrab-mac
+          name: mac
           path: |
             app/dist/*.zip
             app/dist/*.dmg
 
-      - name: Create GitHub release (tagged run)
-        if: startsWith(github.ref, 'refs/tags/')
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - run: npm ci
+
+      - name: Build portable Windows app
+        run: npx electron-builder --win --publish never
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: app/dist/*.exe
+
+  release:
+    needs: [mac, windows]
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/')
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: '*'
+          path: dist
+          merge-multiple: true
+
+      - name: Create/update GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
+          NOTES: |
+            Unsigned build (no code-signing certificate).
+
+            **macOS** (universal — Apple Silicon + Intel): right-click the app → Open, or System Settings → Privacy & Security → Open Anyway, on first launch.
+            **Windows**: SmartScreen may warn → More info → Run anyway.
+
+            yt-dlp & ffmpeg are bundled inside the app — nothing extra to download.
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/*.zip dist/*.dmg \
-            --title "TubeGrab $GITHUB_REF_NAME (macOS)" \
-            --notes "Unsigned universal macOS build (Apple Silicon + Intel). First launch: right-click the app -> Open, or System Settings -> Privacy & Security -> Open Anyway."
+          TAG="${GITHUB_REF_NAME}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --notes "$NOTES"
+          else
+            gh release create "$TAG" --title "TubeGrab $TAG" --notes "$NOTES"
+          fi
+          gh release upload "$TAG" dist/* --clobber
