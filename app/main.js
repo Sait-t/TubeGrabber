@@ -7,7 +7,7 @@ const os = require("node:os");
 const { spawn, spawnSync } = require("node:child_process");
 const http = require("node:http");
 
-const VERSION = "1.0.18";
+const VERSION = "1.0.19";
 const BUILD_DATE = "Dec 23, 2026";
 // Stable taskbar identity on Windows (icon updates + grouping).
 // NOTE: removing this was tried in an unreleased experiment and made things
@@ -664,6 +664,57 @@ function syncShortcutIcons(theme) {
   } catch (e) { iconLog("lnk-sync ERR " + ((e && e.message) || e)); }
 }
 
+// Live taskbar-icon swap: Windows reads a window's icon only when its taskbar
+// button is first created, and caches it for the process. Recreating the window
+// under a FRESH (unregistered) AppUserModelID makes Windows allocate a new slot
+// and read the icon straight off the window - no shortcut cache involved. The
+// renderer reloads with the new theme; bounds are carried over.
+let winTheme = null;
+let windowSwapping = false;
+let rendererUrl = "";
+
+async function swapWindowForTheme(theme) {
+  if (windowSwapping || !win || win.isDestroyed()) return;
+  windowSwapping = true;
+  try {
+    app.setAppUserModelId("com.tubegrab.app." + Date.now());
+    const b = win.getBounds();
+    const wasMax = win.isMaximized();
+    const old = win;
+    const nw = new BrowserWindow({
+      x: b.x, y: b.y, width: b.width, height: b.height,
+      minWidth: 420, minHeight: 520,
+      frame: false,
+      show: false,
+      backgroundColor: "#fff7fb",
+      icon: themeIconNative(theme),
+      webPreferences: {
+        preload: path.join(__dirname, "preload.js"),
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: false,
+      },
+    });
+    win = nw;
+    const reassert = () => applyThemeIcon(loadSettings().theme || lastTheme);
+    nw.webContents.on("did-finish-load", reassert);
+    nw.on("show", reassert);
+    nw.on("focus", reassert);
+    nw.webContents.once("did-finish-load", () => setTimeout(reassert, 1500));
+    nw.on("close", saveBounds);
+    let saveTimer = 0;
+    const queueSave = () => { clearTimeout(saveTimer); saveTimer = setTimeout(saveBounds, 500); };
+    nw.on("resize", queueSave);
+    nw.on("move", queueSave);
+    nw.loadURL(rendererUrl);
+    await new Promise((res) => nw.once("ready-to-show", res));
+    if (wasMax) nw.maximize();
+    nw.show();
+    old.destroy();
+  } catch (e) { iconLog("swap ERR " + ((e && e.message) || e)); }
+  finally { windowSwapping = false; }
+}
+
 ipcMain.on("set-theme-icon", (_e, theme) => {
   if (THEME_LIST.includes(theme)) {
     lastTheme = theme;
@@ -672,6 +723,11 @@ ipcMain.on("set-theme-icon", (_e, theme) => {
     saveSettings(s);
     applyThemeIcon(theme);
     syncShortcutIcons(theme);
+    if (theme !== winTheme) {
+      const first = winTheme === null; // renderer re-sends its theme on load; don't swap for that
+      winTheme = theme;
+      if (!first) swapWindowForTheme(theme);
+    }
   }
 });
 
@@ -883,6 +939,7 @@ if (!gotLock) {
   app.whenReady().then(async () => {
     const saved = loadSavedBounds();
     const st0 = loadSettings();
+    winTheme = st0.theme || "bubblegum";
     win = new BrowserWindow({
       width: saved ? saved.width : 1180,
       height: saved ? saved.height : 780,
@@ -915,7 +972,8 @@ if (!gotLock) {
     win.on("close", saveBounds);
     win.on("resize", queueSave);
     win.on("move", queueSave);
-    win.loadURL("http://127.0.0.1:" + (await startRendererServer()).address().port + "/index.html");
+    rendererUrl = "http://127.0.0.1:" + (await startRendererServer()).address().port + "/index.html";
+    win.loadURL(rendererUrl);
     ensureTools();
     setTimeout(() => {
       const s = loadSettings();

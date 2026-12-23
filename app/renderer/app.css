@@ -663,7 +663,7 @@ body { height: 100vh; overflow: hidden; font-size: 14px; }
 .tb-brand { display: flex; align-items: center; gap: 9px; flex: 1; min-width: 0; }
 .tb-brand img { width: 20px; height: 20px; border-radius: 6px; }
 .tb-brand span { font-weight: 700; font-size: 13.5px; letter-spacing: 0.02em; }
-.tb-controls { -webkit-app-region: no-drag; display: flex; gap: 6px; flex: 1; justify-content: flex-end; }
+.tb-controls { display: flex; gap: 6px; flex: 1; justify-content: flex-end; }
 #btn-theme { -webkit-app-region: no-drag; display: flex; align-items: center; justify-content: center; }
 .tb-brand .dot { margin-left: 2px; }
 .tb-name-wrap { display: flex; flex-direction: column; line-height: 1.15; }
@@ -705,6 +705,7 @@ body { height: 100vh; overflow: hidden; font-size: 14px; }
 }
 .tb-coffee:hover { background: color-mix(in srgb, var(--acc) 26%, transparent); }
 .tb-btn {
+  -webkit-app-region: no-drag;
   width: 30px;
   height: 30px;
   border-radius: 50%;
