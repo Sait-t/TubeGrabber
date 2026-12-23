@@ -7,7 +7,7 @@ const os = require("node:os");
 const { spawn, spawnSync } = require("node:child_process");
 const http = require("node:http");
 
-const VERSION = "1.0.2";
+const VERSION = "1.0.3";
 const ALLOWED_HOSTS = new Set([
   "youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com",
   "youtu.be", "www.youtu.be",
@@ -599,7 +599,9 @@ ipcMain.on("tb-close", () => { if (win) win.close(); });
 ipcMain.on("set-theme-icon", (_e, theme) => {
   const allowed = ["bubblegum", "terminal", "paper", "mint", "lavender", "sunset", "ocean", "synthwave", "nord", "gold", "crimson", "sapphire", "berry"];
   if (win && allowed.includes(theme)) {
-    win.setIcon(path.join(__dirname, "icons", theme + ".ico"));
+    const ico = path.join(__dirname, "icons", theme + ".ico");
+    // Never let a missing/unreadable icon kill the app (asar packaging bit us once).
+    try { if (fs.existsSync(ico)) win.setIcon(ico); } catch { /* ignore */ }
   }
 });
 
