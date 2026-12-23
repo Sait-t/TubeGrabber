@@ -6,6 +6,7 @@ header { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
 .logo { width: 28px; height: 28px; border-radius: 8px; }
 h1 { font-size: 15px; }
 #app-dot { margin-left: 2px; }
+.ext-ver { margin-left: auto; font-size: 10px; opacity: 0.55; align-self: center; }
 
 .update-row {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;

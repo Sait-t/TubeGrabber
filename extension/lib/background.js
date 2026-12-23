@@ -8,7 +8,14 @@ async function syncIcon(theme) {
   const rel = "icons/themes/" + name + ".png";
   try {
     const bytes = new Uint8Array(await (await fetch(chrome.runtime.getURL(rel))).arrayBuffer());
-    await chrome.action.setIcon({ imageData: { 16: bytes, 32: bytes, 48: bytes, 128: bytes } });
+    for (const form of [
+      { imageData: { 16: bytes, 32: bytes, 48: bytes, 128: bytes } },
+      { imageData: bytes },
+      { path: rel },
+      { path: chrome.runtime.getURL(rel) },
+    ]) {
+      try { await chrome.action.setIcon(form); return; } catch { /* next form */ }
+    }
   } catch { /* icon is cosmetic — never crash the worker */ }
 }
 

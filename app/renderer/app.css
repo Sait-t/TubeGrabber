@@ -669,8 +669,8 @@ body { height: 100vh; overflow: hidden; font-size: 14px; }
 .tb-name-wrap { display: flex; flex-direction: column; line-height: 1.15; }
 .tb-brand .ver { font-weight: 600; font-size: 9.5px; letter-spacing: 0.04em; opacity: 0.55; cursor: pointer; }
 .tb-brand .ver:hover { opacity: 0.95; }
-#tb-logo { cursor: pointer; }
-.tb-name-wrap { cursor: pointer; }
+#tb-logo { cursor: pointer; -webkit-app-region: no-drag; }
+.tb-name-wrap { cursor: pointer; -webkit-app-region: no-drag; }
 
 /* about / update overlay */
 #about-overlay { position: fixed; inset: 0; background: rgba(20, 8, 30, 0.45); backdrop-filter: blur(3px); display: flex; align-items: center; justify-content: center; z-index: 60; }

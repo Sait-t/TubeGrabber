@@ -22,10 +22,17 @@ function applyTheme(t) {
 async function syncToolbarIcon(rel) {
   try {
     const bytes = new Uint8Array(await (await fetch(chrome.runtime.getURL(rel))).arrayBuffer());
-    await chrome.action.setIcon({ imageData: { 16: bytes, 32: bytes, 48: bytes, 128: bytes } });
-  } catch {
-    try { chrome.action.setIcon({ path: rel }); } catch { /* give up silently */ }
-  }
+    // Try the documented forms in order; silent misses can't be detected,
+    // so the first that doesn't throw wins.
+    for (const form of [
+      { imageData: { 16: bytes, 32: bytes, 48: bytes, 128: bytes } },
+      { imageData: bytes },
+      { path: rel },
+      { path: chrome.runtime.getURL(rel) },
+    ]) {
+      try { await chrome.action.setIcon(form); return; } catch { /* next form */ }
+    }
+  } catch { /* icon is cosmetic */ }
 }
 
 async function currentTabUrl() {
@@ -82,6 +89,7 @@ async function checkForUpdate() {
 }
 
 async function init() {
+  $("ext-ver").textContent = "v" + chrome.runtime.getManifest().version;
   // The desktop app serves /theme.json on a fixed port — reaching it means
   // the app is running: green dot + sync its theme. Otherwise: gray dot.
   const dot = $("app-dot");

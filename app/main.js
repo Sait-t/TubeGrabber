@@ -7,7 +7,7 @@ const os = require("node:os");
 const { spawn, spawnSync } = require("node:child_process");
 const http = require("node:http");
 
-const VERSION = "1.0.11";
+const VERSION = "1.0.12";
 const BUILD_DATE = "Dec 23, 2026";
 // Stable taskbar identity on Windows (icon updates + grouping).
 app.setAppUserModelId("com.tubegrab.app");
@@ -600,21 +600,27 @@ ipcMain.on("tb-maximize", () => {
 ipcMain.on("tb-close", () => { if (win) win.close(); });
 
 // Fun bit: the window/taskbar icon follows the selected theme.
+function applyThemeIcon(theme) {
+  if (!win || win.isDestroyed()) return;
+  // asar-proof: fs reads asar fine and PNG decodes from a buffer.
+  // (ICO can't decode from a buffer and createFromPath can't read asar —
+  // that combination froze the icon in installed/portable builds.)
+  try {
+    const img = nativeImage.createFromBuffer(
+      fs.readFileSync(path.join(__dirname, "renderer", "icons", theme + ".png"))
+    );
+    if (!img.isEmpty()) win.setIcon(img);
+  } catch { /* ignore */ }
+}
+
 ipcMain.on("set-theme-icon", (_e, theme) => {
   const allowed = ["bubblegum", "terminal", "paper", "mint", "lavender", "sunset", "ocean", "synthwave", "nord", "gold", "crimson", "sapphire", "berry"];
   if (allowed.includes(theme)) {
     lastTheme = theme;
-    if (win) {
-      // asar-proof: fs reads asar fine and PNG decodes from a buffer.
-      // (ICO can't decode from a buffer and createFromPath can't read asar —
-      // that combination froze the icon in installed/portable builds.)
-      try {
-        const img = nativeImage.createFromBuffer(
-          fs.readFileSync(path.join(__dirname, "renderer", "icons", theme + ".png"))
-        );
-        if (!img.isEmpty()) win.setIcon(img);
-      } catch { /* ignore */ }
-    }
+    const s = loadSettings();
+    s.theme = theme;
+    saveSettings(s);
+    applyThemeIcon(theme);
   }
 });
 
@@ -841,6 +847,10 @@ if (!gotLock) {
       },
     });
     if (saved && saved.maximized) win.maximize();
+    // Theme icon at startup too (renderer timing can vary between launches).
+    const st0 = loadSettings();
+    if (st0.theme) applyThemeIcon(st0.theme);
+    win.webContents.on("did-finish-load", () => applyThemeIcon(loadSettings().theme || lastTheme));
     // Remember geometry: snapshot on close, debounce drags/resizes.
     let saveTimer = 0;
     const queueSave = () => { clearTimeout(saveTimer); saveTimer = setTimeout(saveBounds, 500); };
