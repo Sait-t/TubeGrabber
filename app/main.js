@@ -7,7 +7,7 @@ const os = require("node:os");
 const { spawn, spawnSync } = require("node:child_process");
 const http = require("node:http");
 
-const VERSION = "1.0.20";
+const VERSION = "1.0.21";
 const BUILD_DATE = "Dec 23, 2026";
 // Stable taskbar identity on Windows (icon updates + grouping).
 // NOTE: removing this was tried in an unreleased experiment and made things
@@ -710,6 +710,11 @@ async function swapWindowForTheme(theme) {
     await new Promise((res) => nw.once("ready-to-show", res));
     if (wasMax) nw.maximize();
     nw.show();
+    nw.focus();
+    // show() is async at the OS level - destroy the old window only after the
+    // new one has had time to composite on top, otherwise there is a visible
+    // gap (the "flash") between them.
+    await new Promise((res) => setTimeout(res, 250));
     old.destroy();
   } catch (e) { iconLog("swap ERR " + ((e && e.message) || e)); }
   finally { windowSwapping = false; }
