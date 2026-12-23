@@ -7,11 +7,12 @@ const os = require("node:os");
 const { spawn, spawnSync } = require("node:child_process");
 const http = require("node:http");
 
-const VERSION = "1.0.17";
+const VERSION = "1.0.18";
 const BUILD_DATE = "Dec 23, 2026";
 // Stable taskbar identity on Windows (icon updates + grouping).
-// NOTE: removing this was tried in 1.0.18 and made things worse — do not
-// re-attempt; the taskbar button is OS-static on Win11 either way.
+// NOTE: removing this was tried in an unreleased experiment and made things
+// worse — keep it. Taskbar button icon follows the Start Menu shortcut (see
+// syncShortcutIcons); do not re-attempt AUMID removal.
 app.setAppUserModelId("com.tubegrab.app");
 const ALLOWED_HOSTS = new Set([
   "youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com",
@@ -30,6 +31,7 @@ let FFPROBE = "";
 let win = null;
 let pickBusy = false;
 let lastTheme = "bubblegum"; // exposed to the extension at /theme.json
+const THEME_LIST = ["bubblegum", "terminal", "paper", "mint", "lavender", "sunset", "ocean", "synthwave", "nord", "gold", "crimson", "sapphire", "berry"];
 const activeProcs = new Set();
 
 function trackProc(proc) {
@@ -628,14 +630,48 @@ function themeIconNative(theme) {
   } catch { return path.join(__dirname, "icon.ico"); }
 }
 
+// The taskbar button's icon is resolved from the Start Menu/desktop shortcut at
+// launch (verified: the live win.setIcon() loses to the shortcut's icon in
+// installed builds). So to get a themed taskbar button, the shortcut itself has
+// to carry the theme icon: copy the theme's .ico out of the asar and repoint
+// the shortcuts at it. Best effort - a shortcut failure must never break launch.
+function syncShortcutIcons(theme) {
+  if (process.platform !== "win32" || !app.isPackaged) return;
+  if (!THEME_LIST.includes(theme)) return;
+  try {
+    const dir = path.join(app.getPath("userData"), "shortcut-icons");
+    fs.mkdirSync(dir, { recursive: true });
+    const ico = path.join(dir, theme + ".ico");
+    fs.copyFileSync(path.join(__dirname, "icons", theme + ".ico"), ico);
+    const lnks = [];
+    const walk = (d, depth) => {
+      if (depth > 3) return;
+      let ents;
+      try { ents = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
+      for (const e of ents) {
+        const p = path.join(d, e.name);
+        if (e.isDirectory()) walk(p, depth + 1);
+        else if (e.isFile() && e.name.toLowerCase() === "tubegrab.lnk") lnks.push(p);
+      }
+    };
+    walk(path.join(app.getPath("appData"), "Microsoft", "Windows", "Start Menu", "Programs"), 0);
+    const desk = path.join(app.getPath("desktop"), "TubeGrab.lnk");
+    if (fs.existsSync(desk)) lnks.push(desk);
+    for (const l of lnks) {
+      shell.writeShortcutLink(l, "update", { target: process.execPath, icon: ico, iconIndex: 0 });
+      iconLog("lnk-icon " + theme + " -> " + l);
+    }
+  } catch (e) { iconLog("lnk-sync ERR " + ((e && e.message) || e)); }
+}
+
 ipcMain.on("set-theme-icon", (_e, theme) => {
-  const allowed = ["bubblegum", "terminal", "paper", "mint", "lavender", "sunset", "ocean", "synthwave", "nord", "gold", "crimson", "sapphire", "berry"];
-  if (allowed.includes(theme)) {
+  if (THEME_LIST.includes(theme)) {
     lastTheme = theme;
     const s = loadSettings();
     s.theme = theme;
     saveSettings(s);
     applyThemeIcon(theme);
+    syncShortcutIcons(theme);
   }
 });
 
@@ -867,6 +903,7 @@ if (!gotLock) {
     // Theme icon re-asserted after show/focus/load: some Windows builds only
     // refresh the taskbar icon once the window is fully visible.
     if (st0.theme) applyThemeIcon(st0.theme);
+    syncShortcutIcons(st0.theme || "bubblegum");
     const reassert = () => applyThemeIcon(loadSettings().theme || lastTheme);
     win.webContents.on("did-finish-load", reassert);
     win.on("show", reassert);
