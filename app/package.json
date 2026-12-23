@@ -1,7 +1,7 @@
 {
   "name": "tubegrab",
   "productName": "TubeGrab",
-  "version": "1.0.12",
+  "version": "1.0.13",
   "description": "Download MP3 / MP4 from YouTube — cute, fast, no browser needed",
   "main": "main.js",
   "author": "TubeGrab",

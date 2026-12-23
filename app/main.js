@@ -7,7 +7,7 @@ const os = require("node:os");
 const { spawn, spawnSync } = require("node:child_process");
 const http = require("node:http");
 
-const VERSION = "1.0.12";
+const VERSION = "1.0.13";
 const BUILD_DATE = "Dec 23, 2026";
 // Stable taskbar identity on Windows (icon updates + grouping).
 app.setAppUserModelId("com.tubegrab.app");
@@ -600,6 +600,9 @@ ipcMain.on("tb-maximize", () => {
 ipcMain.on("tb-close", () => { if (win) win.close(); });
 
 // Fun bit: the window/taskbar icon follows the selected theme.
+function iconLog(msg) {
+  try { fs.appendFileSync(path.join(app.getPath("userData"), "icon-debug.log"), new Date().toISOString() + " " + msg + "\n"); } catch { /* best effort */ }
+}
 function applyThemeIcon(theme) {
   if (!win || win.isDestroyed()) return;
   // asar-proof: fs reads asar fine and PNG decodes from a buffer.
@@ -609,8 +612,9 @@ function applyThemeIcon(theme) {
     const img = nativeImage.createFromBuffer(
       fs.readFileSync(path.join(__dirname, "renderer", "icons", theme + ".png"))
     );
+    iconLog(theme + " " + JSON.stringify(img.getSize()) + " empty=" + img.isEmpty());
     if (!img.isEmpty()) win.setIcon(img);
-  } catch { /* ignore */ }
+  } catch (e) { iconLog("ERR " + theme + " " + ((e && e.message) || e)); }
 }
 
 ipcMain.on("set-theme-icon", (_e, theme) => {
@@ -847,10 +851,16 @@ if (!gotLock) {
       },
     });
     if (saved && saved.maximized) win.maximize();
-    // Theme icon at startup too (renderer timing can vary between launches).
+    // Theme icon at startup too (renderer timing can vary between launches),
+    // re-asserted on show/focus/after-load: some Windows builds only refresh
+    // the taskbar icon once the window is fully visible.
     const st0 = loadSettings();
     if (st0.theme) applyThemeIcon(st0.theme);
-    win.webContents.on("did-finish-load", () => applyThemeIcon(loadSettings().theme || lastTheme));
+    const reassert = () => applyThemeIcon(loadSettings().theme || lastTheme);
+    win.webContents.on("did-finish-load", reassert);
+    win.on("show", reassert);
+    win.on("focus", reassert);
+    win.webContents.once("did-finish-load", () => setTimeout(reassert, 1500));
     // Remember geometry: snapshot on close, debounce drags/resizes.
     let saveTimer = 0;
     const queueSave = () => { clearTimeout(saveTimer); saveTimer = setTimeout(saveBounds, 500); };
