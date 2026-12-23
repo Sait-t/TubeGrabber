@@ -19,6 +19,13 @@
   "build": {
     "appId": "com.tubegrab.app",
     "productName": "TubeGrab",
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "Sait-t",
+        "repo": "TubeGrabber"
+      }
+    ],
     "directories": {
       "output": "dist"
     },
