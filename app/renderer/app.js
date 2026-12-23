@@ -363,14 +363,6 @@ function renderTicks() {
   box.appendChild(frag);
 }
 
-function setZoom(z, anchorT) {
-  const vp = el("tl-viewport");
-  const at = anchorT != null ? anchorT : (vp.scrollLeft + vp.clientWidth / 2) / pxPerSec();
-  S.zoom = Math.min(32, Math.max(1, z));
-  renderTrack();
-  vp.scrollLeft = Math.max(0, at * pxPerSec() - vp.clientWidth / 2);
-}
-
 // Smooth view transition: animates zoom + scroll together (ease-out cubic).
 let viewAnim = 0;
 function animateView(toZoom, toScroll, ms) {
@@ -521,21 +513,28 @@ function bindTimeline() {
     }
     try { ytPlayer.seekTo(t, true); } catch { /* busy */ }
   });
-  // All zooming is cursor-anchored: wheel, and double-click zooms into the
-  // clicked spot (double-click again near max zoom resets to fit-all).
+  // All zooming is cursor-anchored and animated: wheel/pinch zooms around the
+  // pointer, double-click zooms into the clicked spot (near max zoom it resets
+  // to fit-all). animateView lerps zoom+scroll with ONE easing curve, which
+  // keeps the pointer's timestamp pinned on screen every frame:
+  //   scroll+d = lerp(s0+d, s1+d) = tMouse * lerp(pps0, pps1)
   const zoomAtClientX = (clientX, factor) => {
-    const r = el("tl-track").getBoundingClientRect();
-    const x = clientX - r.left;
     const vp = el("tl-viewport");
-    const anchor = (vp.scrollLeft + x) / pxPerSec();
-    setZoom(S.zoom * factor, anchor);
-    vp.scrollLeft = Math.max(0, anchor * pxPerSec() - x);
+    const d = clientX - vp.getBoundingClientRect().left; // pointer inside viewport
+    const tMouse = (vp.scrollLeft + d) / pxPerSec();    // time under the pointer
+    const z = Math.min(32, Math.max(1, S.zoom * factor));
+    const pps = (vp.clientWidth * z) / (S.clipDur || 1);
+    animateView(z, Math.max(0, tMouse * pps - d), 150);
   };
   el("tl-viewport").addEventListener("wheel", (e) => {
     if (!S.clipDur) return;
     e.preventDefault();
     S.followHead = false; // manual view control — stop auto-following
     const vp = el("tl-viewport");
+    if (e.ctrlKey) { // trackpad pinch
+      zoomAtClientX(e.clientX, Math.min(2, Math.max(0.5, Math.exp(-e.deltaY * 0.01))));
+      return;
+    }
     if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
       vp.scrollLeft += (e.deltaX || e.deltaY);
       return;
@@ -544,7 +543,7 @@ function bindTimeline() {
   }, { passive: false });
   el("tl-track").addEventListener("dblclick", (e) => {
     if (!S.clipDur) return;
-    if (S.zoom >= 24) setZoom(1);
+    if (S.zoom >= 24) animateView(1, 0);
     else zoomAtClientX(e.clientX, 2);
   });
   const loopBtn = el("tl-loop");
