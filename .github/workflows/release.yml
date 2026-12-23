@@ -29,6 +29,10 @@ jobs:
       - name: Build portable Windows app
         run: npx electron-builder --win --publish never
 
+      - name: Package extension
+        shell: pwsh
+        run: Compress-Archive -Path ../extension/* -DestinationPath TubeGrab-extension.zip
+
       - name: Create/update GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -45,4 +49,4 @@ jobs:
           else
             gh release create "$TAG" --title "TubeGrab $TAG (Windows)" --notes "$NOTES"
           fi
-          gh release upload "$TAG" dist/*.exe --clobber
+          gh release upload "$TAG" dist/*.exe TubeGrab-extension.zip --clobber

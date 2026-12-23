@@ -44,6 +44,25 @@ function openInDesktopApp(url) {
   a.remove();
 }
 
+// Update check: latest release tag vs. the one the user last saw. Silent
+// no-op while the repo is private (API 404s) or offline.
+const RELEASES_API = "https://api.github.com/repos/Sait-t/TubeGrabber/releases/latest";
+
+async function checkForUpdate() {
+  try {
+    const r = await fetch(RELEASES_API, { headers: { Accept: "application/vnd.github+json" } });
+    if (!r.ok) return;
+    const j = await r.json();
+    if (!j || !j.tag_name) return;
+    const stored = await chrome.storage.local.get("lastSeenTag");
+    if (j.tag_name === stored.lastSeenTag) return;
+    $("update-row").classList.remove("hidden");
+    $("update-ver").textContent = j.tag_name.replace(/^v/, "");
+    $("update-ver").dataset.tag = j.tag_name;
+    $("update-dl").href = j.html_url || "https://github.com/Sait-t/TubeGrabber/releases/latest";
+  } catch { /* offline / blocked — stay silent */ }
+}
+
 async function init() {
   // The desktop app serves /theme.json on a fixed port — reaching it means
   // the app is running: green dot + sync its theme. Otherwise: gray dot.
@@ -75,6 +94,13 @@ async function init() {
     const v = $("yt-url").value.trim();
     if (/^https?:\/\//i.test(v)) openInDesktopApp(v);
   });
+  // Mark this release as seen once the user grabs it — the banner returns
+  // automatically when a newer tag ships.
+  $("update-dl").addEventListener("click", () => {
+    const t = $("update-ver").dataset.tag;
+    if (t) chrome.storage.local.set({ lastSeenTag: t });
+  });
+  checkForUpdate();
 }
 
 init();
