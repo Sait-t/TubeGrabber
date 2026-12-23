@@ -14,6 +14,7 @@ function applyTheme(t) {
   const logo = document.querySelector(".logo");
   if (logo) logo.src = "../" + src;
   syncToolbarIcon(src);
+  try { chrome.runtime.sendMessage({ type: "sync-theme", theme: name }); } catch { /* no worker */ }
 }
 
 // Chrome and Firefox resolve setIcon paths differently (and silently ignore
@@ -21,7 +22,7 @@ function applyTheme(t) {
 async function syncToolbarIcon(rel) {
   try {
     const bytes = new Uint8Array(await (await fetch(chrome.runtime.getURL(rel))).arrayBuffer());
-    await chrome.action.setIcon({ imageData: bytes });
+    await chrome.action.setIcon({ imageData: { 16: bytes, 32: bytes, 48: bytes, 128: bytes } });
   } catch {
     try { chrome.action.setIcon({ path: rel }); } catch { /* give up silently */ }
   }

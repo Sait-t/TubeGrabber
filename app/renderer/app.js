@@ -1378,7 +1378,31 @@ function init() {
     row.classList.add("hidden");
   });
   el("btn-coffee").addEventListener("click", () => window.tubeGrab.openExternal("https://buymeacoffee.com/saityavuz"));
-  el("app-ver").addEventListener("click", () => window.tubeGrab.checkUpdates());
+  // Brand block (logo + name + version) opens the about / update overlay.
+  const openAbout = async () => {
+    const info = await window.tubeGrab.getAbout();
+    el("about-meta").textContent = "v" + info.version + " · built " + info.buildDate;
+    el("about-logo").src = "icons/" + (document.documentElement.dataset.theme || "bubblegum") + ".png";
+    el("opt-autocheck").checked = info.settings.autoCheck !== false;
+    el("opt-autoinstall").checked = !!info.settings.autoInstall;
+    el("about-status").textContent = "";
+    el("about-overlay").classList.remove("hidden");
+  };
+  el("tb-logo").addEventListener("click", openAbout);
+  document.querySelector(".tb-name-wrap").addEventListener("click", openAbout);
+  el("about-close").addEventListener("click", () => el("about-overlay").classList.add("hidden"));
+  el("about-overlay").addEventListener("click", (e) => { if (e.target === el("about-overlay")) el("about-overlay").classList.add("hidden"); });
+  el("about-check").addEventListener("click", async () => {
+    el("about-status").textContent = "Checking…";
+    const r = await window.tubeGrab.checkNow();
+    el("about-status").textContent =
+      r.state === "up-to-date" ? "You're up to date ✓" :
+      r.state === "available" ? "v" + r.tag + " is out — see releases" :
+      r.state === "busy" ? "Already checking…" :
+      "Check failed: " + (r.detail || "unknown");
+  });
+  el("opt-autocheck").addEventListener("change", (e) => window.tubeGrab.setSetting("autoCheck", e.target.checked));
+  el("opt-autoinstall").addEventListener("change", (e) => window.tubeGrab.setSetting("autoInstall", e.target.checked));
   el("yt-url").addEventListener("input", onUrlInput);
   el("yt-url").addEventListener("keydown", (e) => { if (e.key === "Enter") onUrlInput(); });
   $$("#fmt-seg .seg-btn").forEach((b) =>

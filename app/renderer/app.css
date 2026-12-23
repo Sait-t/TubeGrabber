@@ -669,6 +669,19 @@ body { height: 100vh; overflow: hidden; font-size: 14px; }
 .tb-name-wrap { display: flex; flex-direction: column; line-height: 1.15; }
 .tb-brand .ver { font-weight: 600; font-size: 9.5px; letter-spacing: 0.04em; opacity: 0.55; cursor: pointer; }
 .tb-brand .ver:hover { opacity: 0.95; }
+#tb-logo { cursor: pointer; }
+.tb-name-wrap { cursor: pointer; }
+
+/* about / update overlay */
+#about-overlay { position: fixed; inset: 0; background: rgba(20, 8, 30, 0.45); backdrop-filter: blur(3px); display: flex; align-items: center; justify-content: center; z-index: 60; }
+#about-overlay.hidden { display: none; }
+.about-card { width: 340px; background: #fff; color: #26202b; border-radius: 18px; padding: 22px; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.25); display: flex; flex-direction: column; gap: 10px; align-items: center; text-align: center; }
+.about-card img { width: 84px; height: 84px; border-radius: 20px; }
+.about-card h2 { margin: 0; font-size: 20px; }
+.about-meta { margin: 0; font-size: 12px; opacity: 0.65; }
+.about-made { margin: 0 0 4px; font-size: 13px; }
+.about-row { display: flex; align-items: center; gap: 8px; font-size: 12.5px; justify-content: center; width: 100%; }
+.about-status { font-size: 12px; opacity: 0.8; }
 .tb-coffee {
   -webkit-app-region: no-drag;
   margin-left: 8px;

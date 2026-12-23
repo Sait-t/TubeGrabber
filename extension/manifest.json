@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "TubeGrab - YouTube MP3 / MP4 Downloader",
   "short_name": "TubeGrab",
-  "version": "1.5.1",
+  "version": "1.5.2",
   "description": "Sends the current YouTube page to the TubeGrab desktop app — MP3 / MP4 up to 4K.",
   "browser_specific_settings": {
     "gecko": {
@@ -11,6 +11,7 @@
     }
   },
   "permissions": ["tabs", "storage"],
+  "background": { "service_worker": "lib/background.js" },
   "host_permissions": ["http://127.0.0.1/*", "https://www.youtube.com/oembed*", "https://api.github.com/*"],
   "action": {
     "default_title": "TubeGrab - open page in the desktop app",

@@ -49,4 +49,4 @@ jobs:
           else
             gh release create "$TAG" --title "TubeGrab $TAG (Windows)" --notes "$NOTES"
           fi
-          gh release upload "$TAG" dist/*.exe TubeGrab-extension.zip --clobber
+          gh release upload "$TAG" dist/*.exe dist/latest.yml TubeGrab-extension.zip --clobber

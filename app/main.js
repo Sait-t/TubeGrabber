@@ -7,7 +7,8 @@ const os = require("node:os");
 const { spawn, spawnSync } = require("node:child_process");
 const http = require("node:http");
 
-const VERSION = "1.0.9";
+const VERSION = "1.0.10";
+const BUILD_DATE = "Dec 23, 2026";
 // Stable taskbar identity on Windows (icon updates + grouping).
 app.setAppUserModelId("com.tubegrab.app");
 const ALLOWED_HOSTS = new Set([
@@ -637,54 +638,81 @@ function isNewer(latest, current) {
 
 let updateCheckBusy = false;
 
-// manual=true (user clicked the version badge): always runs, and reports both
-// "up to date" and failures. manual=false (startup): packaged builds only and
-// silent on any problem — private repo, offline, rate-limited all just skip.
+async function fetchRelease() {
+  const r = await fetch(LATEST_RELEASE_API, { headers: { "User-Agent": "TubeGrab", Accept: "application/vnd.github+json" } });
+  if (!r.ok) throw new Error("GitHub responded HTTP " + r.status);
+  const j = await r.json();
+  const tag = String(j.tag_name || "").replace(/^v/, "");
+  if (!tag) throw new Error("no tag in the API response");
+  return { tag, url: j.html_url };
+}
+
+// manual=true (about overlay): returns a result object, shows no dialogs.
+// manual=false (startup): dialogs when newer; silent on any problem — private
+// repo, offline, rate-limited all just skip.
 async function runUpdateCheck(manual) {
-  if (updateCheckBusy) return;
+  if (updateCheckBusy) return { state: "busy" };
   updateCheckBusy = true;
   try {
-    const r = await fetch(LATEST_RELEASE_API, { headers: { "User-Agent": "TubeGrab", Accept: "application/vnd.github+json" } });
-    if (!r.ok) throw new Error("GitHub responded HTTP " + r.status);
-    const j = await r.json();
-    const tag = String(j.tag_name || "").replace(/^v/, "");
-    if (!tag) throw new Error("no tag in the API response");
-    if (!isNewer(tag, VERSION)) {
-      if (manual && win) await dialog.showMessageBox(win, {
-        type: "info",
-        title: "Up to date",
-        message: `TubeGrab ${VERSION} is the latest version.`,
-        buttons: ["OK"],
-      });
-      return;
-    }
+    const rel = await fetchRelease();
+    if (!isNewer(rel.tag, VERSION)) return { state: "up-to-date", version: VERSION };
+    if (manual) return { state: "available", tag: rel.tag, url: rel.url };
     const { response } = await dialog.showMessageBox(win, {
       type: "info",
       title: "Update available",
-      message: `TubeGrab ${tag} is available (you have ${VERSION}).`,
+      message: `TubeGrab ${rel.tag} is available (you have ${VERSION}).`,
       detail: "Download the new installer from the release page?",
       buttons: ["Download", "Later"],
       defaultId: 0,
     });
-    if (response === 0 && j.html_url) shell.openExternal(j.html_url);
+    if (response === 0 && rel.url) shell.openExternal(rel.url);
+    return { state: "available", tag: rel.tag };
   } catch (err) {
-    if (manual && win) await dialog.showMessageBox(win, {
-      type: "error",
-      title: "Update check failed",
-      message: "Couldn't reach GitHub.",
-      detail: String((err && err.message) || err),
-      buttons: ["OK"],
-    });
+    return { state: "error", detail: manual ? String((err && err.message) || err) : "" };
   } finally {
     updateCheckBusy = false;
   }
 }
 
-function checkForUpdate() {
-  if (app.isPackaged) runUpdateCheck(false); // never nag in dev runs
+/* ---------------- settings + silent auto-update ---------------- */
+
+const { autoUpdater } = require("electron-updater");
+
+function settingsFile() { return path.join(app.getPath("userData"), "settings.json"); }
+function loadSettings() { try { return JSON.parse(fs.readFileSync(settingsFile(), "utf8")); } catch { return {}; } }
+function saveSettings(s) { try { fs.writeFileSync(settingsFile(), JSON.stringify(s)); } catch { /* non-fatal */ } }
+
+// Only runs when the user opted into auto-install in the about overlay.
+let autoUpdaterReady = false;
+function setupAutoUpdater() {
+  if (!app.isPackaged || autoUpdaterReady) return;
+  autoUpdaterReady = true;
+  autoUpdater.autoDownload = true;
+  autoUpdater.setFeedOptions({ provider: "github", owner: "Sait-t", repo: "TubeGrabber" });
+  autoUpdater.on("update-downloaded", () => {
+    if (loadSettings().autoInstall) { autoUpdater.quitAndInstall(false, true); return; }
+    if (win) {
+      dialog.showMessageBox(win, {
+        type: "info", title: "Update ready",
+        message: "TubeGrab update downloaded.",
+        detail: "Restart now to install?",
+        buttons: ["Restart", "Later"], defaultId: 0,
+      }).then(({ response }) => { if (response === 0) autoUpdater.quitAndInstall(false, true); });
+    }
+  });
+  autoUpdater.on("error", () => { /* private repo / offline — silent */ });
 }
 
-ipcMain.on("check-for-updates", () => runUpdateCheck(true));
+ipcMain.handle("get-about", () => ({
+  version: VERSION, buildDate: BUILD_DATE, author: "Sait Yavuz", settings: loadSettings(),
+}));
+ipcMain.on("set-setting", (_e, key, val) => {
+  if (key !== "autoCheck" && key !== "autoInstall") return;
+  const s = loadSettings();
+  s[key] = !!val;
+  saveSettings(s);
+});
+ipcMain.handle("update-check-now", () => runUpdateCheck(true));
 
 /* ---------------- window geometry memory ---------------- */
 
@@ -820,7 +848,11 @@ if (!gotLock) {
     win.on("move", queueSave);
     win.loadURL("http://127.0.0.1:" + (await startRendererServer()).address().port + "/index.html");
     ensureTools();
-    setTimeout(checkForUpdate, 4000); // don't compete with startup
+    setTimeout(() => {
+      const s = loadSettings();
+      if (s.autoCheck !== false) runUpdateCheck(false); // never nag in dev runs
+      if (s.autoInstall && app.isPackaged) { setupAutoUpdater(); autoUpdater.checkForUpdates().catch(() => {}); }
+    }, 4000); // don't compete with startup
     // Cold-start protocol hand-off: deliver the URL once the renderer is up.
     win.webContents.once("did-finish-load", () => {
       if (pendingProtoUrl) {
