@@ -7,7 +7,7 @@ const os = require("node:os");
 const { spawn, spawnSync } = require("node:child_process");
 const http = require("node:http");
 
-const VERSION = "1.0.15";
+const VERSION = "1.0.16";
 const BUILD_DATE = "Dec 23, 2026";
 // Stable taskbar identity on Windows (icon updates + grouping).
 app.setAppUserModelId("com.tubegrab.app");
