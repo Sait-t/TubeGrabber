@@ -447,9 +447,15 @@ async function init() {
   } else {
     await detectCurrentTab();
   }
-  // Popup opened = user wants the app: hand off the current page immediately.
-  // (The fullscreen view is opened deliberately, so it must NOT auto-launch.)
-  if (el("btn-fullscreen")) openInDesktopApp();
+  // Popup opened = user wants the app: hand off the current page immediately,
+  // then get out of the way — the popup is just a launch pad now. (The
+  // "Open in app" button stays as a manual retry; downloads live in the
+  // fullscreen view, reachable from the in-page ⬇ button on YouTube.)
+  // (The fullscreen view must NOT auto-launch — it's opened deliberately.)
+  if (el("btn-fullscreen")) {
+    openInDesktopApp();
+    setTimeout(() => window.close(), 400);
+  }
   checkHelper(false);
 }
 

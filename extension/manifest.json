@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "TubeGrab — YouTube MP3 / MP4 Downloader",
   "short_name": "TubeGrab",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Download MP3 (adjustable bitrate) and MP4 (up to 4K) from YouTube links via a local yt-dlp helper. Auto-detects the current page; works from the popup, an injected button, or a fullscreen view.",
   "permissions": ["tabs", "storage"],
   "host_permissions": ["http://127.0.0.1/*", "http://localhost/*"],
