@@ -7,10 +7,12 @@ const os = require("node:os");
 const { spawn, spawnSync } = require("node:child_process");
 const http = require("node:http");
 
-const VERSION = "1.0.17";
+const VERSION = "1.0.18";
 const BUILD_DATE = "Dec 23, 2026";
-// Stable taskbar identity on Windows (icon updates + grouping).
-app.setAppUserModelId("com.tubegrab.app");
+// NOTE: setAppUserModelId removed on purpose — with a custom AUMID Windows
+// resolves the taskbar button from the install's shortcut registration and
+// ignores win.setIcon() on relaunch. Without it, per-window icon resolution
+// lets the themed icon stick. Do not re-add.
 const ALLOWED_HOSTS = new Set([
   "youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com",
   "youtu.be", "www.youtu.be",
