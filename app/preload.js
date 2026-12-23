@@ -20,6 +20,7 @@ contextBridge.exposeInMainWorld("tubeGrab", {
   setTheme: (t) => ipcRenderer.send("set-theme-icon", t),
   pickFolder: () => ipcRenderer.invoke("pick-folder"),
   pickTab: () => ipcRenderer.invoke("pick-tab"),
+  onOpenUrl: (cb) => ipcRenderer.on("open-url", (_e, url) => cb(url)),
 });
 
 // Drag history files out of the window (to Explorer, desktop, other apps…).

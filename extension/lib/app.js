@@ -368,6 +368,31 @@ function onUrlInput(immediate) {
   debounceTimer = setTimeout(() => loadInfo(el("yt-url").value), 450);
 }
 
+/* ---------- desktop-app hand-off ---------- */
+
+// Launch (or focus) the TubeGrab desktop app with the current page via the
+// tubegrab:// protocol handler the app registers on startup.
+async function openInDesktopApp() {
+  let url = el("yt-url").value.trim();
+  if (!url) {
+    try {
+      const [t] = await chrome.tabs.query({ active: true, currentWindow: true });
+      url = (t && t.url) || "";
+    } catch { /* tabs API unavailable */ }
+  }
+  if (!url) {
+    banner("Nothing to send — open a YouTube page first.", "bad");
+    return;
+  }
+  const a = document.createElement("a");
+  a.href = "tubegrab://open?url=" + encodeURIComponent(url);
+  a.style.display = "none";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  banner("Handed off to the TubeGrab desktop app.", "ok");
+}
+
 /* ---------- wiring ---------- */
 
 function wire() {
@@ -379,6 +404,9 @@ function wire() {
   $$("#fmt-seg .seg-btn").forEach((b) =>
     b.addEventListener("click", () => { S.type = b.dataset.fmt; renderSelection(); }));
   el("btn-download").addEventListener("click", () => startDownload());
+
+  const oa = el("btn-open-app");
+  if (oa) oa.addEventListener("click", () => openInDesktopApp());
 
   const fs = el("btn-fullscreen");
   if (fs) {

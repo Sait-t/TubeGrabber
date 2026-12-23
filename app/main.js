@@ -7,7 +7,7 @@ const os = require("node:os");
 const { spawn, spawnSync } = require("node:child_process");
 const http = require("node:http");
 
-const VERSION = "1.0.1";
+const VERSION = "1.0.2";
 const ALLOWED_HOSTS = new Set([
   "youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com",
   "youtu.be", "www.youtu.be",
@@ -643,14 +643,28 @@ function startRendererServer() {
   });
 }
 
+/* ---------------- tubegrab:// protocol (browser hand-off) ---------------- */
+// The extension launches/focuses the app with the current page:
+//   tubegrab://open?url=<encoded page url>
+// Windows delivers the URL in process.argv (cold start) or via the
+// second-instance event's argv (warm start).
+const PROTOCOL = "tubegrab";
+function protocolUrl(args) {
+  return (args || []).find((a) => typeof a === "string" && a.toLowerCase().startsWith(PROTOCOL + "://")) || null;
+}
+let pendingProtoUrl = protocolUrl(process.argv);
+
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
   app.quit();
 } else {
-  app.on("second-instance", () => {
+  app.setAsDefaultProtocolClient(PROTOCOL);
+  app.on("second-instance", (_e, argv) => {
     if (win) {
       if (win.isMinimized()) win.restore();
       win.focus();
+      const u = protocolUrl(argv);
+      if (u) win.webContents.send("open-url", u);
     }
   });
 
@@ -672,6 +686,13 @@ if (!gotLock) {
     });
     win.loadURL("http://127.0.0.1:" + (await startRendererServer()).address().port + "/index.html");
     ensureTools();
+    // Cold-start protocol hand-off: deliver the URL once the renderer is up.
+    win.webContents.once("did-finish-load", () => {
+      if (pendingProtoUrl) {
+        win.webContents.send("open-url", pendingProtoUrl);
+        pendingProtoUrl = null;
+      }
+    });
 
     if (process.env.TUBGRAB_SMOKE) {
       win.webContents.on("console-message", (_e, _level, message) => console.log("[renderer]", message));

@@ -1398,6 +1398,19 @@ function init() {
       toast("Clipboard not accessible — paste manually (Ctrl+V).", "info");
     }
   });
+  // Browser-extension hand-off: tubegrab://open?url=… pre-fills + looks up,
+  // same flow as the tab picker.
+  if (window.tubeGrab.onOpenUrl) {
+    window.tubeGrab.onOpenUrl((full) => {
+      try {
+        const target = new URL(full).searchParams.get("url");
+        if (!target) return;
+        el("yt-url").value = target;
+        loadInfo(target);
+        toast("Opened from your browser ♡", "ok");
+      } catch { /* malformed hand-off URL */ }
+    });
+  }
 
   renderSelection();
   el("helper-dot").className = "dot ok";
