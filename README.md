@@ -13,6 +13,22 @@ desktop app that download **MP3** (adjustable bitrate: 128 / 192 / 256 / 320 kbp
 - **No external libraries** — vanilla JS/CSS in the extension, pure-stdlib Python for the helper;
   the desktop app uses Electron (window shell only, zero UI frameworks).
 
+## Showcase
+
+<p align="center"><img src="assets/store/hero.png" alt="TubeGrab hero" width="760"></p>
+
+**Trim clips** — cut out the good part before you download (the trimmer works on any video):
+
+<img src="assets/store/trimmer.png" alt="Trim clip panel with timeline" width="640">
+
+**MP3 or MP4, your bitrate** — 128–320 kbps audio, 240p–4K video:
+
+<img src="assets/store/download-ui.png" alt="Download panel with MP3/MP4 and bitrate chips" width="640">
+
+**13 themes** — Bubblegum, Terminal, Paper, Mint and more:
+
+<img src="assets/store/themes.png" alt="Theme picker showcase" width="640">
+
 ## Two ways to use it
 
 ### A. Desktop app (easiest — real native window, no extension needed)
