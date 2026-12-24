@@ -1,16 +1,13 @@
 # Hero banner (1920x1080).
 $c = New-Ctx 1920 1080; $bmp = $c[0]; $g = $c[1]
 Draw-Backdrop $g 1920 1080
-# icon tile
-$tile = New-Linear 170 300 490 620 $PINK $BLUE
-Fill-Rounded $g 170 300 320 320 70 $tile; $tile.Dispose()
-$clip = RoundedPath 170 300 320 320 70
-$g.SetClip($clip)
-$hi = [System.Drawing.SolidBrush]::new([System.Drawing.Color]::FromArgb(60, 255, 255, 255))
-$g.FillEllipse($hi, 120, 180, 420, 260)
-$g.ResetClip(); $hi.Dispose(); $clip.Dispose()
-$wb = [System.Drawing.SolidBrush]::new($WHITE)
-Draw-Note $g 330 480 110 $wb
+# real app icon (composited from the shipped PNG)
+$root = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
+$icon = [System.Drawing.Image]::FromFile((Join-Path $root 'app\renderer\icons\bubblegum.png'))
+$sh = [System.Drawing.SolidBrush]::new([System.Drawing.Color]::FromArgb(50, 40, 20, 30))
+Fill-Rounded $g 178 312 320 320 70 $sh; $sh.Dispose()
+$g.DrawImage($icon, 170, 300, 320, 320)
+$icon.Dispose()
 # title + tagline
 $b1 = [System.Drawing.SolidBrush]::new($INK)
 Draw-Text $g 'TubeGrab' (New-Font 128 $true) $b1 560 320
