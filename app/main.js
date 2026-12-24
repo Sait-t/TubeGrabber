@@ -7,7 +7,7 @@ const os = require("node:os");
 const { spawn, spawnSync } = require("node:child_process");
 const http = require("node:http");
 
-const VERSION = "1.0.29";
+const VERSION = "1.0.30";
 const BUILD_DATE = "Dec 24, 2026";
 // Stable taskbar identity on Windows (icon updates + grouping).
 // NOTE: removing this was tried in an unreleased experiment and made things
@@ -865,14 +865,19 @@ function setupAutoUpdater() {
   if (!app.isPackaged || autoUpdaterReady) return;
   autoUpdaterReady = true;
   autoUpdater.autoDownload = true;
-  // Feed comes from the embedded app-update.yml (publish config) — the
-  // setFeedOptions API is gone in current electron-updater majors.
+  // Update on close when the user said "Later" (prompt flow default).
+  autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.on("progress", (p) => {
+    if (win && !win.isDestroyed()) win.webContents.send("update-progress", { percent: p.percent || 0 });
+  });
   autoUpdater.on("update-downloaded", (info) => {
     if (loadSettings().autoInstall) { autoUpdater.quitAndInstall(false, true); return; }
     // In-app screen — no native Windows dialog.
     if (win) win.webContents.send("update-ready", { version: (info && info.version) || "" });
   });
-  autoUpdater.on("error", () => { /* private repo / offline — silent */ });
+  autoUpdater.on("error", (e) => {
+    if (win && !win.isDestroyed()) win.webContents.send("update-error", { message: String((e && e.message) || e) });
+  });
 }
 
 ipcMain.handle("get-about", () => ({

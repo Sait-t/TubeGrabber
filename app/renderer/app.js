@@ -1405,6 +1405,7 @@ function init() {
   el("about-overlay").addEventListener("click", (e) => { if (e.target === el("about-overlay")) el("about-overlay").classList.add("hidden"); });
   el("about-check").addEventListener("click", async () => {
     el("about-status").textContent = "Checking…";
+    el("upd-bar").classList.add("hidden");
     const r = await window.tubeGrab.checkNow();
     el("about-status").textContent =
       r.state === "up-to-date" ? "You're up to date ✓" :
@@ -1422,6 +1423,15 @@ function init() {
   });
   el("update-restart").addEventListener("click", () => window.tubeGrab.installUpdate());
   el("update-later").addEventListener("click", () => el("update-overlay").classList.add("hidden"));
+  window.tubeGrab.onUpdateProgress((p) => {
+    el("upd-bar").classList.remove("hidden");
+    el("upd-fill").style.width = Math.max(2, Math.min(100, Math.round(p.percent || 0))) + "%";
+    el("about-status").textContent = "Downloading update - " + Math.round(p.percent || 0) + "%";
+  });
+  window.tubeGrab.onUpdateError((e) => {
+    el("upd-bar").classList.add("hidden");
+    el("about-status").textContent = "Update failed: " + (e.message || "unknown");
+  });
   el("about-github").addEventListener("click", (e) => { e.preventDefault(); window.tubeGrab.openExternal("https://github.com/Sait-t/TubeGrabber"); });
   el("yt-url").addEventListener("input", onUrlInput);
   el("yt-url").addEventListener("keydown", (e) => { if (e.key === "Enter") onUrlInput(); });

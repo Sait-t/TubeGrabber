@@ -48,8 +48,9 @@
         <button id="about-check" class="btn" type="button">Check for updates</button>
         <span id="about-status" class="about-status"></span>
       </div>
+      <div class="bar hidden" id="upd-bar" style="width:100%"><div class="fill" id="upd-fill"></div></div>
       <label class="switch-row"><input id="opt-autocheck" type="checkbox"><span class="switch"></span><span class="switch-label">Check for updates on startup</span></label>
-      <label class="switch-row"><input id="opt-autoinstall" type="checkbox"><span class="switch"></span><span class="switch-label">Install updates automatically (restart without asking)</span></label>
+      <label class="switch-row"><input id="opt-autoinstall" type="checkbox"><span class="switch"></span><span class="switch-label">Restart automatically when an update is ready (skip the prompt)</span></label>
       <button id="about-close" class="btn primary" type="button">Close</button>
     </div>
   </div>
@@ -59,7 +60,7 @@
       <img id="update-logo" src="icons/bubblegum.png" alt="">
       <h2>Update ready ♡</h2>
       <p class="about-meta" id="update-meta">A new version is downloaded.</p>
-      <p class="update-hint">Restart now to install — it only takes a moment.</p>
+      <p class="update-hint">Restart now, or close the app — it updates on exit.</p>
       <div class="about-row">
         <button id="update-restart" class="btn primary" type="button">Restart &amp; install</button>
         <button id="update-later" class="btn" type="button">Later</button>

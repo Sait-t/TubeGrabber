@@ -23,6 +23,8 @@ contextBridge.exposeInMainWorld("tubeGrab", {
   checkNow: () => ipcRenderer.invoke("update-check-now"),
   installUpdate: () => ipcRenderer.send("tb-install-update"),
   onUpdateReady: (cb) => ipcRenderer.on("update-ready", (_e, info) => cb(info || {})),
+  onUpdateProgress: (cb) => ipcRenderer.on("update-progress", (_e, info) => cb(info || {})),
+  onUpdateError: (cb) => ipcRenderer.on("update-error", (_e, info) => cb(info || {})),
   pickFolder: () => ipcRenderer.invoke("pick-folder"),
   pickTab: () => ipcRenderer.invoke("pick-tab"),
   onOpenUrl: (cb) => ipcRenderer.on("open-url", (_e, url) => cb(url)),
