@@ -7,7 +7,7 @@ const os = require("node:os");
 const { spawn, spawnSync } = require("node:child_process");
 const http = require("node:http");
 
-const VERSION = "1.0.25";
+const VERSION = "1.0.26";
 const BUILD_DATE = "Dec 23, 2026";
 // Stable taskbar identity on Windows (icon updates + grouping).
 // NOTE: removing this was tried in an unreleased experiment and made things
@@ -132,7 +132,7 @@ function fmtSec(s) {
   return h + ":" + String(m).padStart(2, "0") + ":" + String(t % 60).padStart(2, "0");
 }
 
-function buildCmd(url, type, quality, outdir, playlist, fps, hdr, idSuffix, clip, pathFile, name) {
+function buildCmd(url, type, quality, outdir, playlist, fps, hdr, idSuffix, clip, pathFile, name, cover) {
   // `name` is a pre-resolved literal base name (dedup suffixes already applied);
   // otherwise fall back to the title template.
   const base = name ? String(name).replace(/%/g, "%%")
@@ -178,6 +178,8 @@ function buildCmd(url, type, quality, outdir, playlist, fps, hdr, idSuffix, clip
   const noHls = clip ? "[protocol!=m3u8][protocol!=m3u8_native]" : "";
   if (type === "mp3") {
     args.push("-f", `bestaudio${noHls}/best`, "-x", "--audio-format", "mp3", "--audio-quality", quality + "K");
+    // Album art: embed the video's thumbnail as cover art in the MP3.
+    if (cover) args.push("--embed-thumbnail");
   } else if (quality === "max") {
     args.push("-f", hdr === false ? `bestvideo${sdrF}${noHls}+bestaudio${noHls}/best` : `bestvideo${noHls}+bestaudio${noHls}/best`, "--merge-output-format", "mp4");
   } else {
@@ -229,7 +231,7 @@ function syncProgress(job) {
 function runJob(job) {
   const pathFile = path.join(os.tmpdir(), "tubegrab-path-" + job.id + ".txt");
   const tag = "job " + job.id.slice(0, 8);
-  const argv = buildCmd(job.url, job.type, job.quality, job.outdir, job.playlist, job.fps, job.hdr, job.idSuffix, job.clip, pathFile, job.name);
+  const argv = buildCmd(job.url, job.type, job.quality, job.outdir, job.playlist, job.fps, job.hdr, job.idSuffix, job.clip, pathFile, job.name, job.cover);
   console.log(tag + ": spawn argv=" + argv.join(" "));
   const proc = trackProc(spawn(YTDLP, argv, { windowsHide: true }));
   console.log(tag + ": spawned pid=" + proc.pid);
@@ -558,6 +560,8 @@ ipcMain.handle("download", async (_e, payload) => {
     fps: type === "mp4" ? (payload.fps == null ? "any" : payload.fps) : undefined,
     hdr: type === "mp4" ? payload.hdr !== false : undefined,
     idSuffix: !!payload.idSuffix,
+    // On by default: only an explicit false turns album art off.
+    cover: payload.cover !== false,
     clip,
     playlist: !!payload.playlist,
     status: "queued", percent: 0, stage: "", filename: "", size: 0, error: "",

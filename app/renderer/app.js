@@ -37,6 +37,7 @@ const S = {
   fps: "any",
   hdr: true,
   idSuffix: false,
+  cover: true,
   clip: false,
   clipStart: 0,
   clipEnd: 0,
@@ -954,6 +955,8 @@ function renderSelection() {
   applyHdrRow();
   el("panel-mp3").classList.toggle("hidden", S.type !== "mp3");
   el("panel-mp4").classList.toggle("hidden", S.type !== "mp4");
+  // Album art only makes sense for MP3 — hide the toggle for MP4.
+  el("cover-row").classList.toggle("hidden", S.type !== "mp3");
   $$("#fmt-seg .seg-btn").forEach((b) => b.classList.toggle("active", b.dataset.fmt === S.type));
   const chR = chapterRange();
   const ch = chR || effectiveClipRange();
@@ -992,6 +995,7 @@ async function startDownload() {
     // whose info hasn't resolved yet.
     hdr: S.type === "mp4" ? (S.videoHasHdr ? !!S.hdr : undefined) : undefined,
     idSuffix: !!S.idSuffix,
+    cover: !!S.cover,
     clip: chRange ? { start: chRange.start, end: chRange.end } : undefined,
     outdir: S.outdir || undefined,
     playlist: S.playlist || undefined,
@@ -1355,6 +1359,7 @@ function init() {
   if (typeof st.hdr === "boolean") S.hdr = st.hdr;
   if (typeof st.loop === "boolean") S.loop = st.loop;
   if (typeof st.idSuffix === "boolean") S.idSuffix = st.idSuffix;
+  if (typeof st.cover === "boolean") S.cover = st.cover;
   S.quick = Array.isArray(st.quick) ? st.quick : [];
   S.outdir = typeof st.outdir === "string" ? st.outdir : "";
   renderOutdir();
@@ -1366,6 +1371,8 @@ function init() {
   el("pl-toggle").addEventListener("change", (e) => { S.playlist = e.target.checked; });
   el("id-toggle").addEventListener("change", (e) => { S.idSuffix = e.target.checked; saveSettings({ idSuffix: e.target.checked }); });
   el("id-toggle").checked = S.idSuffix;
+  el("cover-toggle").addEventListener("change", (e) => { S.cover = e.target.checked; saveSettings({ cover: e.target.checked }); });
+  el("cover-toggle").checked = S.cover;
   el("clip-toggle").addEventListener("change", onClipToggle);
   el("clip-start").addEventListener("change", onClipNums);
   el("clip-end").addEventListener("change", onClipNums);
