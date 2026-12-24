@@ -972,10 +972,86 @@ function jobLabel(type, quality) {
   return type === "mp3" ? "MP3 · " + quality + " kbps" : "MP4 · " + (quality === "max" ? "Max" : quality + "p");
 }
 
+/* ---------- playlist dropdown ---------- */
+
+const PL_STATE_TEXT = {
+  pending: "waiting", downloading: "downloading", paused: "paused",
+  done: "✓ saved", skipped: "skipped", failed: "failed",
+};
+let plOpen = false;
+let plRenderedFor = null;
+
+function plBadge(it) {
+  if (it.state === "downloading") return it.percent != null ? Math.round(it.percent) + "%" : "…";
+  return PL_STATE_TEXT[it.state] || it.state;
+}
+
+function plRow(it, idx) {
+  const row = document.createElement("div");
+  row.className = "pl-item " + it.state;
+  row.dataset.state = it.state;
+  const th = document.createElement("div");
+  th.className = "pl-thumb";
+  if (it.thumb) {
+    const im = document.createElement("img");
+    im.src = it.thumb;
+    im.loading = "lazy";
+    im.alt = "";
+    th.appendChild(im);
+  } else {
+    th.textContent = String(idx + 1);
+  }
+  const ti = document.createElement("div");
+  ti.className = "pl-title";
+  ti.textContent = it.title || "Item " + (idx + 1);
+  ti.title = ti.textContent;
+  row.append(th, ti);
+  if (it.duration) {
+    const du = document.createElement("span");
+    du.className = "pl-dur";
+    du.textContent = fmtTime(it.duration);
+    row.appendChild(du);
+  }
+  const st = document.createElement("span");
+  st.className = "pl-state";
+  st.textContent = plBadge(it);
+  row.appendChild(st);
+  return row;
+}
+
+// Rebuild only when the job/size changes; otherwise patch rows in place so
+// lazy-loaded thumbnails don't reload on every 900ms poll.
+function renderPlaylistList(j) {
+  const list = el("pl-list");
+  const key = j.id + ":" + j.items.length;
+  if (plRenderedFor !== key) {
+    list.textContent = "";
+    const frag = document.createDocumentFragment();
+    j.items.forEach((it, idx) => frag.appendChild(plRow(it, idx)));
+    list.appendChild(frag);
+    plRenderedFor = key;
+  }
+  const rows = list.children;
+  for (let k = 0; k < rows.length && k < j.items.length; k++) {
+    const it = j.items[k];
+    const row = rows[k];
+    if (row.dataset.state !== it.state) {
+      row.dataset.state = it.state;
+      row.className = "pl-item " + it.state;
+      if (it.state === "downloading") row.scrollIntoView({ block: "nearest" });
+    }
+    const badge = row.querySelector(".pl-state");
+    const txt = plBadge(it);
+    if (badge.textContent !== txt) badge.textContent = txt;
+  }
+}
+
 function stageText(j) {
   if (j.status === "queued") return "Queued…";
   if (j.status === "running") return j.stage || "Downloading…";
-  if (j.status === "done") return "Done";
+  if (j.status === "paused") return "Paused — item " + Math.max(1, j.itemIndex || 0) + " of " + (j.itemTotal || "?");
+  if (j.status === "stopped") return "Stopped — " + (j.doneCount || 0) + " of " + (j.itemTotal || "?") + " saved";
+  if (j.status === "done") return j.stage || "Done";
   if (j.status === "error") return "Error";
   return j.status || "";
 }
@@ -1028,7 +1104,7 @@ function ensurePolling() {
   if (S.pollTimer) return;
   const tick = async () => {
     try {
-      const active = S.jobs.filter((j) => j.status === "queued" || j.status === "running");
+      const active = S.jobs.filter((j) => j.status === "queued" || j.status === "running" || j.status === "paused");
       if (!active.length) { S.pollTimer = null; renderJobs(); return; }
       await Promise.all(active.map(async (j) => {
         try {
@@ -1037,11 +1113,11 @@ function ensurePolling() {
           // (the old `!p.error` guard) froze the card at "queued" forever and
           // left the sticky toast hanging when a job failed.
           if (p && typeof p === "object") Object.assign(j, p);
-          if ((j.status === "done" || j.status === "error") && S.jobToasts[j.id]) {
+          if ((j.status === "done" || j.status === "error" || j.status === "stopped") && S.jobToasts[j.id]) {
             S.jobToasts[j.id].dismiss();
             delete S.jobToasts[j.id];
           }
-          if (j.status === "done" && !j.recorded) {
+          if ((j.status === "done" || j.status === "stopped") && !j.recorded) {
             j.recorded = true;
             j.durSec = j.startedAt ? Math.round((Date.now() - j.startedAt) / 1000) : null;
             addToHistory(j);
@@ -1080,7 +1156,41 @@ function renderJobs() {
   el("job-fill").style.width = pct + "%";
   el("job-file").textContent =
     j.status === "done" ? "Saved: " + (j.filename || "(see app console)")
+      : j.status === "stopped" ? "Stopped — " + (j.doneCount || 0) + " of " + (j.itemTotal || "?") + " saved" + (j.filename ? " · last: " + j.filename : "")
       : j.status === "error" ? (j.error || "Download failed.") : "";
+
+  // Playlist transport: pause/resume + stop, and the item counter.
+  const controls = el("job-controls");
+  const showControls = !!j.isPlaylist && ["queued", "running", "paused"].includes(j.status);
+  controls.classList.toggle("hidden", !showControls);
+  if (showControls) {
+    el("btn-pl-pause").textContent = j.status === "paused" ? "▶ Resume" : "⏸ Pause";
+    let itemTxt = "";
+    if (j.itemTotal) {
+      itemTxt = "Item " + Math.max(1, j.itemIndex || 0) + " of " + j.itemTotal +
+        (j.itemTitle ? " — " + j.itemTitle : "");
+      const extra = [];
+      if (j.skipCount) extra.push(j.skipCount + " skipped");
+      if (j.failCount) extra.push(j.failCount + " failed");
+      if (extra.length) itemTxt += "  ·  " + extra.join(", ");
+    }
+    el("job-item").textContent = itemTxt;
+  }
+
+  // Playlist dropdown: thumbnail + state for every entry.
+  const drop = el("pl-drop");
+  const showDrop = !!j.isPlaylist && Array.isArray(j.items) && j.items.length > 0;
+  drop.classList.toggle("hidden", !showDrop);
+  if (showDrop) {
+    const doneN = j.items.reduce((n, x) => n + (x.state === "done" ? 1 : 0), 0);
+    el("pl-drop-label").textContent = "Playlist · " + doneN + "/" + j.items.length + " saved";
+    el("pl-list").classList.toggle("hidden", !plOpen);
+    el("pl-drop-toggle").setAttribute("aria-expanded", plOpen ? "true" : "false");
+    el("pl-drop-toggle").querySelector(".pl-caret").textContent = plOpen ? "▴" : "▾";
+    if (plOpen) renderPlaylistList(j);
+  } else {
+    plRenderedFor = null;
+  }
 
   list.classList.remove("hidden");
   $$(":scope > .jobrow", list).forEach((r) => r.remove());
@@ -1389,6 +1499,27 @@ function init() {
     row.classList.add("hidden");
   });
   el("btn-coffee").addEventListener("click", () => window.tubeGrab.openExternal("https://buymeacoffee.com/saityavuz"));
+  // Repaint the update progress bar from main-process state — the download
+  // may have started (silently, at boot) before this card was ever opened.
+  function renderUpdateState(us) {
+    us = us || {};
+    const bar = el("upd-bar");
+    const fill = el("upd-fill");
+    const status = el("about-status");
+    if (us.phase === "downloading") {
+      bar.classList.remove("hidden");
+      fill.style.width = Math.max(2, Math.min(100, Math.round(us.percent || 0))) + "%";
+      status.textContent = "Downloading update — " + Math.round(us.percent || 0) + "%";
+    } else if (us.phase === "downloaded") {
+      bar.classList.remove("hidden");
+      fill.style.width = "100%";
+      status.textContent = "v" + (us.version || "?") + " downloaded — restart to install";
+    } else {
+      bar.classList.add("hidden");
+      fill.style.width = "0%";
+      status.textContent = "";
+    }
+  }
   // Brand block (logo + name + version) opens the about / update overlay.
   const openAbout = async () => {
     const info = await window.tubeGrab.getAbout();
@@ -1396,7 +1527,7 @@ function init() {
     el("about-logo").src = "icons/" + (document.documentElement.dataset.theme || "bubblegum") + ".png";
     el("opt-autocheck").checked = info.settings.autoCheck !== false;
     el("opt-autoinstall").checked = !!info.settings.autoInstall;
-    el("about-status").textContent = "";
+    renderUpdateState(info.updateState);
     el("about-overlay").classList.remove("hidden");
   };
   el("tb-logo").addEventListener("click", openAbout);
@@ -1407,9 +1538,15 @@ function init() {
     el("about-status").textContent = "Checking…";
     el("upd-bar").classList.add("hidden");
     const r = await window.tubeGrab.checkNow();
+    if (r.state === "available" && !r.dev) {
+      el("about-status").textContent = "v" + r.tag + " found — downloading in the background…";
+      el("upd-bar").classList.remove("hidden");
+      el("upd-fill").style.width = "2%";
+      return;
+    }
     el("about-status").textContent =
       r.state === "up-to-date" ? "You're up to date ✓" :
-      r.state === "available" ? (r.dev ? "v" + r.tag + " is out (dev build — no auto-update)" : "v" + r.tag + " found — downloading in the background…") :
+      r.state === "available" ? "v" + r.tag + " is out (dev build — no auto-update)" :
       r.state === "busy" ? "Already checking…" :
       "Check failed: " + (r.detail || "unknown");
   });
@@ -1426,7 +1563,7 @@ function init() {
   window.tubeGrab.onUpdateProgress((p) => {
     el("upd-bar").classList.remove("hidden");
     el("upd-fill").style.width = Math.max(2, Math.min(100, Math.round(p.percent || 0))) + "%";
-    el("about-status").textContent = "Downloading update - " + Math.round(p.percent || 0) + "%";
+    el("about-status").textContent = "Downloading update — " + Math.round(p.percent || 0) + "%";
   });
   window.tubeGrab.onUpdateError((e) => {
     el("upd-bar").classList.add("hidden");
@@ -1438,6 +1575,25 @@ function init() {
   $$("#fmt-seg .seg-btn").forEach((b) =>
     b.addEventListener("click", () => { S.type = b.dataset.fmt; saveSettings({ type: b.dataset.fmt }); renderSelection(); }));
   el("btn-download").addEventListener("click", startDownload);
+  el("btn-pl-pause").addEventListener("click", async () => {
+    const j = S.jobs[0];
+    if (!j) return;
+    const action = j.status === "paused" ? "resume" : "pause";
+    try {
+      const r = await window.tubeGrab.playlistControl(j.id, action);
+      if (r && r.error) toast(r.error, "bad");
+      else { j.status = action === "pause" ? "paused" : "running"; renderJobs(); }
+    } catch (e) { toast(String((e && e.message) || e), "bad"); }
+  });
+  el("pl-drop-toggle").addEventListener("click", () => { plOpen = !plOpen; renderJobs(); });
+  el("btn-pl-stop").addEventListener("click", async () => {
+    const j = S.jobs[0];
+    if (!j) return;
+    try {
+      const r = await window.tubeGrab.playlistControl(j.id, "stop");
+      if (r && r.error) toast(r.error, "bad");
+    } catch (e) { toast(String((e && e.message) || e), "bad"); }
+  });
   el("btn-pick").addEventListener("click", async () => {
     const btn = el("btn-pick");
     if (btn.disabled) return;

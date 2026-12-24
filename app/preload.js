@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld("tubeGrab", {
   quickInfo: (url) => ipcRenderer.invoke("quick-info", url),
   download: (payload) => ipcRenderer.invoke("download", payload),
   progress: (id) => ipcRenderer.invoke("progress", id),
+  playlistControl: (id, action) => ipcRenderer.invoke("playlist-control", { id, action }),
   openFile: (p) => ipcRenderer.invoke("open-file", p),
   showInFolder: (p) => ipcRenderer.invoke("show-in-folder", p),
   winControl: (action) => {

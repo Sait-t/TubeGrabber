@@ -12,6 +12,9 @@ $tag = "v$ver"
 Write-Host "== local build v$ver =="
 Push-Location $appDir
 try {
+  # Wipe stale artifacts: the upload glob (dist\*.exe) would otherwise sweep
+  # old versions from previous builds onto this release (happened with 1.0.25/1.0.30).
+  if (Test-Path dist) { Remove-Item -Recurse -Force dist }
   npx electron-builder --win --publish never
   if ($LASTEXITCODE -ne 0) { throw "electron-builder failed" }
 } finally { Pop-Location }

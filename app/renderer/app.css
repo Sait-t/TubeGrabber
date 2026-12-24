@@ -482,7 +482,48 @@ input[type="text"]:focus, input[type="number"]:focus {
 .jobcard.error .fill { background: var(--bad); }
 .jobcard.ok #job-file { color: var(--ok); }
 .jobcard.error #job-file { color: var(--bad); }
+.jobcard.paused .fill { background: #e8a33d; }
+.jobcard.stopped .fill { background: var(--mut); }
 #job-pct { color: var(--mut); }
+.job-controls { display: flex; gap: 8px; align-items: center; margin-top: 10px; flex-wrap: wrap; }
+.job-item { color: var(--mut); font-size: 12px; min-width: 0; word-break: break-word; }
+
+/* Playlist item dropdown (thumbnail + state per entry) */
+.pl-drop { width: 100%; margin-top: 10px; text-align: left; }
+.pl-drop-toggle {
+  display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 8px;
+  background: color-mix(in srgb, var(--txt) 6%, transparent);
+  border: 1px solid var(--line); color: var(--txt);
+  border-radius: 10px; padding: 7px 10px; font-size: 12.5px; cursor: pointer;
+}
+.pl-drop-toggle:hover { border-color: var(--acc); }
+.pl-caret { color: var(--mut); }
+.pl-list {
+  margin-top: 6px; max-height: 260px; overflow-y: auto;
+  display: flex; flex-direction: column; gap: 4px;
+  border: 1px solid var(--line); border-radius: 10px; padding: 6px;
+}
+.pl-item { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border-radius: 8px; }
+.pl-item.downloading { background: color-mix(in srgb, var(--acc) 12%, transparent); }
+.pl-thumb {
+  width: 56px; height: 32px; flex: none; border-radius: 6px; overflow: hidden;
+  background: color-mix(in srgb, var(--txt) 10%, transparent);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 11px; color: var(--mut);
+}
+.pl-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pl-title { flex: 1; min-width: 0; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pl-dur { font-size: 11px; color: var(--mut); flex: none; }
+.pl-state {
+  font-size: 11px; flex: none; min-width: 64px; text-align: center;
+  padding: 2px 7px; border-radius: 999px;
+  background: color-mix(in srgb, var(--txt) 8%, transparent); color: var(--mut);
+}
+.pl-item.done .pl-state { background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok); }
+.pl-item.downloading .pl-state { background: color-mix(in srgb, var(--acc) 18%, transparent); color: var(--acc); }
+.pl-item.paused .pl-state { background: color-mix(in srgb, #e8a33d 22%, transparent); color: #b97b12; }
+.pl-item.failed .pl-state { background: color-mix(in srgb, var(--bad) 18%, transparent); color: var(--bad); }
+.pl-item.skipped .pl-state { background: color-mix(in srgb, var(--mut) 22%, transparent); }
 .file { color: var(--mut); font-size: 11.5px; margin-top: 6px; word-break: break-all; }
 
 .jobrow {
@@ -496,6 +537,8 @@ input[type="text"]:focus, input[type="number"]:focus {
 .jobrow-detail { color: var(--mut); font-size: 12px; margin-top: 6px; word-break: break-all; }
 .jobrow.done .fill { background: var(--ok); }
 .jobrow.error .fill { background: var(--bad); }
+.jobrow.paused .fill { background: #e8a33d; }
+.jobrow.stopped .fill { background: var(--mut); }
 
 /* ============ VIDEO INFO ============ */
 
@@ -535,6 +578,8 @@ input[type="text"]:focus, input[type="number"]:focus {
 }
 .switch input:checked + i { background: color-mix(in srgb, var(--acc) 40%, transparent); border-color: var(--acc); }
 .switch input:checked + i::after { left: 16px; background: var(--acc); }
+.switch-label { flex: 1; text-align: left; font-size: 12.5px; line-height: 1.35; }
+.about-card .switch-row { justify-content: flex-start; }
 
 /* clip trim panel */
 #clip-panel { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }

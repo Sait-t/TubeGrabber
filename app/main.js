@@ -7,8 +7,8 @@ const os = require("node:os");
 const { spawn, spawnSync } = require("node:child_process");
 const http = require("node:http");
 
-const VERSION = "1.0.30";
-const BUILD_DATE = "Dec 24, 2026";
+const VERSION = "1.1.1";
+const BUILD_DATE = "Dec 25, 2026";
 // Stable taskbar identity on Windows (icon updates + grouping).
 // NOTE: removing this was tried in an unreleased experiment and made things
 // worse — keep it. Taskbar button icon follows the Start Menu shortcut (see
@@ -151,6 +151,9 @@ function buildCmd(url, type, quality, outdir, playlist, fps, hdr, idSuffix, clip
     // --print quiets yt-dlp's console output; --progress turns the progress
     // lines back on so the UI can track the download.
     "--newline", "--progress", "--windows-filenames",
+    // Resume partial downloads from .part files — playlist pause/stop kills
+    // the process mid-flight, and the entry must continue where it left off.
+    "--continue",
     "--ffmpeg-location", FFMPEG,
     // Multi-connection fragment downloads = much faster on YouTube.
     "--concurrent-fragments", "8",
@@ -296,14 +299,20 @@ function runJob(job) {
   proc.stderr.on("data", (c) => handle(c, false));
   proc.on("close", (rc) => {
     console.log(tag + ": exit rc=" + rc);
-    if (rc === 0) {
-      // Prefer the UTF-8 print-to-file path; stdout parsing is the fallback.
-      let printed = null;
-      try {
-        const lines = fs.readFileSync(pathFile, "utf8").split(/\r?\n/).filter((l) => l.trim());
-        printed = lines.length ? lines[lines.length - 1].trim() : null;
-      } catch { /* no file — use stdout */ }
-      if (printed) job.filename = printed;
+    // Prefer the UTF-8 print-to-file path; stdout parsing is the fallback.
+    let printed = null;
+    try {
+      const lines = fs.readFileSync(pathFile, "utf8").split(/\r?\n/).filter((l) => l.trim());
+      printed = lines.length ? lines[lines.length - 1].trim() : null;
+    } catch { /* no file — use stdout */ }
+    if (printed) job.filename = printed;
+    // Success = clean exit OR the final file made it to disk. Observed in the
+    // wild: progress hit 100%, the path printed, yet rc != 0 — the download
+    // itself was complete, so don't call it a failure.
+    let artifact = false;
+    try { artifact = !!job.filename && fs.statSync(job.filename).size > 0; } catch { /* gone */ }
+    if (rc === 0 || artifact) {
+      if (rc !== 0) console.log(tag + ": rc=" + rc + " but final file exists — treating as success");
       job.status = "done";
       job.percent = 100;
       job.stage = "Done";
@@ -320,6 +329,276 @@ function runJob(job) {
     console.error(`job ${job.id.slice(0, 8)}: ${job.error}`);
     syncProgress(job);
   });
+}
+
+/* ---------------- playlist downloads ---------------- */
+
+function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
+
+// Flat (-J --flat-playlist) playlist read: one quick pass that returns every
+// entry id/title without extracting formats per video. Deleted/private/hidden
+// entries still show up here — they're handled at download time.
+async function fetchPlaylistEntries(url) {
+  const { rc, out, err } = await runCapture([
+    "--js-runtimes", jsRuntimeArg(),
+    "--socket-timeout", "15", "--retries", "2",
+    "--flat-playlist", "-J", url,
+  ], 90_000);
+  if (rc !== 0) {
+    return { error: ("Could not read the playlist: " + (err.trim().split("\n").pop() || "yt-dlp failed")).slice(0, 300) };
+  }
+  try {
+    const data = JSON.parse(out);
+    const list = Array.isArray(data.entries) ? data.entries : [];
+    return {
+      title: data.title || "",
+      entries: list.map((e) => {
+        const thumbs = (e && Array.isArray(e.thumbnails) && e.thumbnails.length) ? e.thumbnails : [];
+        let thumb = thumbs.length ? thumbs[thumbs.length - 1].url : ((e && e.thumbnail) || null);
+        if (thumb && !String(thumb).startsWith("http")) thumb = null;
+        return {
+          id: e && e.id ? String(e.id) : null,
+          title: String((e && (e.title || "")) || (e && e.url) || ""),
+          thumb: thumb || null,
+          duration: (e && Number(e.duration)) || null,
+        };
+      }),
+    };
+  } catch {
+    return { error: "Could not parse the playlist response." };
+  }
+}
+
+// Playlist downloads run this many entries in parallel.
+const PLAYLIST_CONCURRENCY = 5;
+
+// Overall percent = finished items + the live fraction of in-flight ones.
+function recomputeOverall(job) {
+  if (!job.items || !job.items.length) return;
+  let sum = 0;
+  for (const it of job.items) {
+    if (it.state === "done" || it.state === "skipped") sum += 1;
+    else if (it.state === "downloading") sum += (it.percent || 0) / 100;
+  }
+  job.percent = Math.min(100, Math.round((sum / job.items.length) * 100));
+}
+
+// Download ONE playlist entry as its own yt-dlp process. Returns a result
+// object; never throws. `setProc(proc, ref)` registers/unregisters the child
+// so the playlist loop can tree-kill every in-flight entry on pause/stop.
+function runEntry(job, entry, idx, setProc) {
+  return new Promise((resolve) => {
+    const pathFile = path.join(os.tmpdir(), "tubegrab-path-" + job.id + "-" + idx + ".txt");
+    const url = "https://www.youtube.com/watch?v=" + encodeURIComponent(entry.id);
+    const argv = buildCmd(url, job.type, job.quality, job.outdir, false,
+      job.fps, job.hdr, job.idSuffix, job.clip, pathFile, null, job.cover);
+    let proc = null;
+    try {
+      proc = trackProc(spawn(YTDLP, argv, { windowsHide: true }));
+    } catch (e) {
+      resolve({ ok: false, err: "Could not start yt-dlp: " + String((e && e.message) || e) });
+      return;
+    }
+    setProc(proc, proc);
+    job.status = "running";
+    const sub = { status: "running", percent: 0, stage: "", filename: "" };
+    const tail = [];
+    let lastFeed = Date.now();
+    let settled = false;
+    const finish = (r) => {
+      if (settled) return;
+      settled = true;
+      clearInterval(watch);
+      try { fs.unlinkSync(pathFile); } catch { /* best effort */ }
+      setProc(null, proc);
+      resolve(r);
+    };
+    const handle = (chunk, parse) => {
+      lastFeed = Date.now();
+      let text = tail._buf ? tail._buf + chunk.toString("utf8") : chunk.toString("utf8");
+      const lines = text.split("\n");
+      tail._buf = lines.pop();
+      for (const line of lines) {
+        tail.push(line);
+        if (tail.length > 30) tail.shift();
+        if (!parse) continue;
+        parseLine(sub, line);
+        const it = job.items && job.items[idx];
+        if (it) { it.percent = sub.percent || 0; it.stage = sub.stage || ""; }
+        recomputeOverall(job);
+        syncProgress(job);
+      }
+    };
+    proc.stdout.on("data", (c) => handle(c, true));
+    proc.stderr.on("data", (c) => handle(c, false));
+    proc.on("error", (e) => finish({ ok: false, err: "Could not start yt-dlp: " + String((e && e.message) || e) }));
+    // Per-entry stall watchdog (same reasoning as the single-video job).
+    const watch = setInterval(() => {
+      if (Date.now() - lastFeed > 120_000) {
+        try { spawnSync("taskkill.exe", ["/T", "/F", "/PID", String(proc.pid)], { windowsHide: true }); } catch { /* gone */ }
+        finish({ ok: false, err: "Stalled — no response from YouTube for 2 minutes." });
+      }
+    }, 5000);
+    proc.on("close", (rc) => {
+      clearInterval(watch);
+      let printed = null;
+      try {
+        const lines = fs.readFileSync(pathFile, "utf8").split(/\r?\n/).filter((l) => l.trim());
+        printed = lines.length ? lines[lines.length - 1].trim() : null;
+      } catch { /* no file */ }
+      const file = printed || sub.filename || null;
+      let size = 0;
+      try { size = file ? fs.statSync(file).size : 0; } catch { size = 0; }
+      // Success first — a pause/stop kill of an already-complete download
+      // must not throw the file away.
+      if (rc === 0 || size > 0) {
+        finish({ ok: true, file: size > 0 ? file : null, size });
+        return;
+      }
+      if (job.ctl && job.ctl.stopped) { finish({ stoppedAbort: true }); return; }
+      if (job.ctl && job.ctl.paused) { finish({ pausedAbort: true }); return; }
+      const msg = tail.slice(-6).join(" ");
+      const unavailable = /unavailable|private|removed|deleted|premium|members|region|not available/i.test(msg);
+      finish({ ok: false, unavailable, err: ("yt-dlp: " + msg).slice(0, 200) || "download failed" });
+    });
+  });
+}
+
+async function runPlaylistJob(job) {
+  job.ctl = { paused: false, stopped: false };
+  job.status = "running";
+  job.stage = "Reading playlist…";
+  syncProgress(job);
+  const info = await fetchPlaylistEntries(job.url);
+  if (info.error) {
+    job.status = "error";
+    job.error = info.error;
+    syncProgress(job);
+    return;
+  }
+  const entries = info.entries || [];
+  job.itemTotal = entries.length;
+  // Per-item state for the UI dropdown: pending → downloading → done/skipped/failed.
+  job.items = entries.map((e) => ({ title: e.title, thumb: e.thumb, duration: e.duration, state: "pending" }));
+  if (!entries.length) {
+    job.status = "error";
+    job.error = "The playlist is empty or unreadable.";
+    syncProgress(job);
+    return;
+  }
+  job.itemIndex = 0;
+  job.doneCount = 0;
+  job.skipCount = 0;
+  job.failCount = 0;
+  job._procs = new Set();
+  const problems = [];
+
+  const setStage = () => {
+    const active = job._procs.size;
+    job.stage = "Downloading — " + job.doneCount + "/" + job.itemTotal + " done" +
+      (active ? " · " + active + " in parallel" : "");
+  };
+
+  const processEntry = async (i) => {
+    const entry = entries[i];
+    const item = job.items[i];
+    job.itemIndex = i + 1;
+    job.itemTitle = entry.title || "Item " + (i + 1);
+    if (!entry.id) {
+      // Deleted/private/hidden entries surface without an id — skip, don't stall.
+      item.state = "skipped";
+      job.skipCount++;
+      problems.push({ title: job.itemTitle, why: "unavailable (no id)" });
+      syncProgress(job);
+      return "done";
+    }
+    item.state = "downloading";
+    setStage();
+    syncProgress(job);
+    const res = await runEntry(job, entry, i,
+      (p, ref) => { if (p) job._procs.add(ref); else job._procs.delete(ref); });
+    if (res.pausedAbort) { item.state = "paused"; return "requeue"; }
+    if (res.stoppedAbort) { item.state = "pending"; return "stop"; }
+    if (res.ok) {
+      item.state = "done";
+      job.doneCount++;
+      if (res.file) { job.filename = res.file; job.size = res.size || 0; }
+    } else if (res.unavailable) {
+      item.state = "skipped";
+      job.skipCount++;
+      problems.push({ title: entry.title || entry.id, why: res.err });
+    } else {
+      item.state = "failed";
+      job.failCount++;
+      problems.push({ title: entry.title || entry.id, why: res.err });
+    }
+    setStage();
+    syncProgress(job);
+    return "done";
+  };
+
+  // Pause/stop act immediately: tree-kill every in-flight entry; each resumes
+  // from its .part file (or restarts) when a worker picks it up again.
+  let finished = false;
+  const killWatch = setInterval(() => {
+    if (finished) { clearInterval(killWatch); return; }
+    if (job.ctl.paused || job.ctl.stopped) {
+      for (const p of job._procs) {
+        try { spawnSync("taskkill.exe", ["/T", "/F", "/PID", String(p.pid)], { windowsHide: true }); } catch { /* gone */ }
+      }
+    }
+  }, 300);
+
+  try {
+    // Workers pull indices from a shared cursor; paused entries go on a retry
+    // stack (never cursor--: that could re-claim an index another worker holds).
+    const retry = [];
+    let cursor = 0;
+    const worker = async () => {
+      while (!job.ctl.stopped) {
+        if (job.ctl.paused) {
+          job.status = "paused";
+          job.stage = "Paused — " + job.doneCount + "/" + job.itemTotal + " done";
+          syncProgress(job);
+          while (job.ctl.paused && !job.ctl.stopped) await sleep(250);
+          if (job.ctl.stopped) return;
+          job.status = "running";
+          syncProgress(job);
+        }
+        const i = retry.length ? retry.pop() : cursor++;
+        if (i >= entries.length) return;
+        const outcome = await processEntry(i);
+        if (outcome === "requeue") retry.push(i);
+        if (outcome === "stop") return;
+      }
+    };
+    const n = Math.max(1, Math.min(entries.length, PLAYLIST_CONCURRENCY));
+    await Promise.all(Array.from({ length: n }, worker));
+  } finally {
+    finished = true;
+    clearInterval(killWatch);
+    job._procs.clear();
+  }
+
+  const total = job.itemTotal;
+  if (job.ctl.stopped) {
+    job.status = "stopped";
+    job.percent = Math.round((job.doneCount / total) * 100);
+    job.stage = "Stopped — " + job.doneCount + " of " + total + " downloaded";
+  } else if (job.doneCount === 0) {
+    job.status = "error";
+    job.error = "Nothing downloaded: " + job.skipCount + " unavailable, " + job.failCount + " failed.";
+  } else {
+    job.status = "done";
+    job.percent = 100;
+    job.stage = "Done — " + job.doneCount + " of " + total +
+      (job.skipCount ? ", " + job.skipCount + " skipped" : "") +
+      (job.failCount ? ", " + job.failCount + " failed" : "");
+  }
+  if (problems.length) {
+    console.log("job " + job.id.slice(0, 8) + " playlist problems:", JSON.stringify(problems.slice(0, 12)));
+  }
+  syncProgress(job);
 }
 
 /* ---------------- IPC ---------------- */
@@ -568,8 +847,8 @@ ipcMain.handle("download", async (_e, payload) => {
   };
   jobs.set(job.id, job);
   // One-line truth for bug reports: did this job actually carry a clip?
-  console.log(`job ${job.id.slice(0, 8)}: ${clip ? "clip " + clip.start + "-" + clip.end + "s" : "full video"}`);
-  runJob(job);
+  console.log(`job ${job.id.slice(0, 8)}: ${clip ? "clip " + clip.start + "-" + clip.end + "s" : "full video"}${job.playlist ? " · playlist" : ""}`);
+  if (job.playlist) { runPlaylistJob(job); } else { runJob(job); }
   return { id: job.id, status: job.status };
 });
 
@@ -581,7 +860,24 @@ ipcMain.handle("progress", (_e, id) => {
   return {
     status: job.status, percent: job.percent, stage: job.stage,
     filename: job.filename, size: job.size || 0, error: job.error,
+    isPlaylist: !!job.playlist,
+    itemIndex: job.itemIndex || 0, itemTotal: job.itemTotal || 0, itemTitle: job.itemTitle || "",
+    doneCount: job.doneCount || 0, skipCount: job.skipCount || 0, failCount: job.failCount || 0,
+    items: job.items || null,
   };
+});
+
+// Playlist transport: pause / resume / stop (stop keeps what's already saved).
+ipcMain.handle("playlist-control", (_e, payload) => {
+  const job = jobs.get(payload && payload.id);
+  if (!job || !job.ctl) return { error: "This job isn't a playlist download." };
+  const action = payload && payload.action;
+  if (action === "pause") job.ctl.paused = true;
+  else if (action === "resume") job.ctl.paused = false;
+  else if (action === "stop") { job.ctl.stopped = true; job.ctl.paused = false; }
+  else return { error: "Unknown action." };
+  syncProgress(job);
+  return { ok: true };
 });
 
 ipcMain.handle("open-file", async (_e, p) => {
@@ -815,6 +1111,9 @@ function isNewer(latest, current) {
 }
 
 let updateCheckBusy = false;
+// Snapshot of update progress for the renderer: the about card can repaint
+// its progress bar even when the download started before the card was open.
+const updateState = { phase: "idle", percent: 0, version: "" }; // idle | checking | downloading | downloaded
 
 async function fetchRelease() {
   const r = await fetch(LATEST_RELEASE_API, { headers: { "User-Agent": "TubeGrab", Accept: "application/vnd.github+json" } });
@@ -833,17 +1132,31 @@ async function fetchRelease() {
 async function runUpdateCheck(manual) {
   if (updateCheckBusy) return { state: "busy" };
   updateCheckBusy = true;
+  updateState.phase = "checking";
   try {
     if (app.isPackaged) {
       setupAutoUpdater();
       const res = await autoUpdater.checkForUpdates();
-      if (!res || !res.updateInfo) return { state: "up-to-date", version: VERSION };
-      return { state: "available", tag: res.updateInfo.version };
+      const latest = res && res.updateInfo && res.updateInfo.version;
+      // electron-updater reports updateInfo even when the installed version
+      // IS the latest — compare before claiming an update exists.
+      if (!latest || !isNewer(String(latest), VERSION)) {
+        updateState.phase = "idle";
+        return { state: "up-to-date", version: VERSION };
+      }
+      updateState.phase = "downloading";
+      updateState.percent = 0;
+      return { state: "available", tag: latest };
     }
     const rel = await fetchRelease();
-    if (!isNewer(rel.tag, VERSION)) return { state: "up-to-date", version: VERSION };
+    if (!isNewer(rel.tag, VERSION)) {
+      updateState.phase = "idle";
+      return { state: "up-to-date", version: VERSION };
+    }
+    updateState.phase = "idle"; // dev builds don't auto-download
     return { state: "available", tag: rel.tag, dev: true };
   } catch (err) {
+    updateState.phase = "idle";
     return { state: "error", detail: manual ? String((err && err.message) || err) : "" };
   } finally {
     updateCheckBusy = false;
@@ -868,20 +1181,28 @@ function setupAutoUpdater() {
   // Update on close when the user said "Later" (prompt flow default).
   autoUpdater.autoInstallOnAppQuit = true;
   autoUpdater.on("progress", (p) => {
+    updateState.phase = "downloading";
+    updateState.percent = p.percent || 0;
     if (win && !win.isDestroyed()) win.webContents.send("update-progress", { percent: p.percent || 0 });
   });
   autoUpdater.on("update-downloaded", (info) => {
+    updateState.phase = "downloaded";
+    updateState.percent = 100;
+    updateState.version = String((info && info.version) || "");
     if (loadSettings().autoInstall) { autoUpdater.quitAndInstall(false, true); return; }
     // In-app screen — no native Windows dialog.
-    if (win) win.webContents.send("update-ready", { version: (info && info.version) || "" });
+    if (win) win.webContents.send("update-ready", { version: updateState.version });
   });
   autoUpdater.on("error", (e) => {
+    updateState.phase = "idle";
+    updateState.percent = 0;
     if (win && !win.isDestroyed()) win.webContents.send("update-error", { message: String((e && e.message) || e) });
   });
 }
 
 ipcMain.handle("get-about", () => ({
   version: VERSION, buildDate: BUILD_DATE, author: "Sait Yavuz", settings: loadSettings(),
+  updateState: { ...updateState },
 }));
 ipcMain.on("set-setting", (_e, key, val) => {
   if (key !== "autoCheck" && key !== "autoInstall") return;

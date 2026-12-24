@@ -1,7 +1,7 @@
 {
   "name": "tubegrab",
   "productName": "TubeGrab",
-  "version": "1.0.30",
+  "version": "1.1.1",
   "description": "Download MP3 / MP4 from YouTube — cute, fast, no browser needed",
   "main": "main.js",
   "author": "TubeGrab",
@@ -49,6 +49,7 @@
       "icon": "icon.ico"
     },
     "nsis": {
+      "artifactName": "TubeGrab-Setup-${version}.exe",
       "installerSidebar": "installer/sidebar.bmp",
       "uninstallerSidebar": "installer/sidebar.bmp",
       "installerHeader": "installer/header.bmp",

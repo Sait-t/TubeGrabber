@@ -49,8 +49,8 @@
         <span id="about-status" class="about-status"></span>
       </div>
       <div class="bar hidden" id="upd-bar" style="width:100%"><div class="fill" id="upd-fill"></div></div>
-      <label class="switch-row"><input id="opt-autocheck" type="checkbox"><span class="switch"></span><span class="switch-label">Check for updates on startup</span></label>
-      <label class="switch-row"><input id="opt-autoinstall" type="checkbox"><span class="switch"></span><span class="switch-label">Restart automatically when an update is ready (skip the prompt)</span></label>
+      <label class="switch-row"><span class="switch"><input id="opt-autocheck" type="checkbox"><i></i></span><span class="switch-label">Check for updates on startup</span></label>
+      <label class="switch-row"><span class="switch"><input id="opt-autoinstall" type="checkbox"><i></i></span><span class="switch-label">Restart automatically when an update is ready (skip the prompt)</span></label>
       <button id="about-close" class="btn primary" type="button">Close</button>
     </div>
   </div>
@@ -179,6 +179,17 @@
         <div class="row space"><span id="job-stage"></span><span id="job-pct"></span></div>
         <div class="bar"><div id="job-fill" class="fill"></div></div>
         <div id="job-file" class="file"></div>
+        <div id="job-controls" class="job-controls hidden">
+          <button id="btn-pl-pause" class="btn ghost" type="button">⏸ Pause</button>
+          <button id="btn-pl-stop" class="btn ghost" type="button">⏹ Stop</button>
+          <span id="job-item" class="job-item"></span>
+        </div>
+        <div id="pl-drop" class="pl-drop hidden">
+          <button id="pl-drop-toggle" class="pl-drop-toggle" type="button" aria-expanded="false">
+            <span id="pl-drop-label">Playlist</span><span class="pl-caret">▾</span>
+          </button>
+          <div id="pl-list" class="pl-list hidden"></div>
+        </div>
       </section>
     </div>
 
