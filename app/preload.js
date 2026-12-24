@@ -21,6 +21,8 @@ contextBridge.exposeInMainWorld("tubeGrab", {
   getAbout: () => ipcRenderer.invoke("get-about"),
   setSetting: (k, v) => ipcRenderer.send("set-setting", k, v),
   checkNow: () => ipcRenderer.invoke("update-check-now"),
+  installUpdate: () => ipcRenderer.send("tb-install-update"),
+  onUpdateReady: (cb) => ipcRenderer.on("update-ready", (_e, info) => cb(info || {})),
   pickFolder: () => ipcRenderer.invoke("pick-folder"),
   pickTab: () => ipcRenderer.invoke("pick-tab"),
   onOpenUrl: (cb) => ipcRenderer.on("open-url", (_e, url) => cb(url)),

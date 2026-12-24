@@ -691,6 +691,10 @@ body { height: 100vh; overflow: hidden; font-size: 14px; }
 .switch-row input:checked + .switch { background: var(--acc, #e0447c); }
 .switch-row input:checked + .switch::after { left: 16px; }
 .about-status { font-size: 12px; opacity: 0.8; }
+
+#update-overlay { position: fixed; inset: 0; background: rgba(20, 8, 30, 0.45); backdrop-filter: blur(3px); display: flex; align-items: center; justify-content: center; z-index: 70; }
+#update-overlay.hidden { display: none; }
+.update-hint { margin: 0 0 6px; font-size: 13px; opacity: 0.8; }
 .tb-coffee {
   -webkit-app-region: no-drag;
   margin-left: 8px;

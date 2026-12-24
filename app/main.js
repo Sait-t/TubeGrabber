@@ -7,8 +7,8 @@ const os = require("node:os");
 const { spawn, spawnSync } = require("node:child_process");
 const http = require("node:http");
 
-const VERSION = "1.0.27";
-const BUILD_DATE = "Dec 23, 2026";
+const VERSION = "1.0.28";
+const BUILD_DATE = "Dec 24, 2026";
 // Stable taskbar identity on Windows (icon updates + grouping).
 // NOTE: removing this was tried in an unreleased experiment and made things
 // worse — keep it. Taskbar button icon follows the Start Menu shortcut (see
@@ -867,16 +867,10 @@ function setupAutoUpdater() {
   autoUpdater.autoDownload = true;
   // Feed comes from the embedded app-update.yml (publish config) — the
   // setFeedOptions API is gone in current electron-updater majors.
-  autoUpdater.on("update-downloaded", () => {
+  autoUpdater.on("update-downloaded", (info) => {
     if (loadSettings().autoInstall) { autoUpdater.quitAndInstall(false, true); return; }
-    if (win) {
-      dialog.showMessageBox(win, {
-        type: "info", title: "Update ready",
-        message: "TubeGrab update downloaded.",
-        detail: "Restart now to install?",
-        buttons: ["Restart", "Later"], defaultId: 0,
-      }).then(({ response }) => { if (response === 0) autoUpdater.quitAndInstall(false, true); });
-    }
+    // In-app screen — no native Windows dialog.
+    if (win) win.webContents.send("update-ready", { version: (info && info.version) || "" });
   });
   autoUpdater.on("error", () => { /* private repo / offline — silent */ });
 }
@@ -891,6 +885,7 @@ ipcMain.on("set-setting", (_e, key, val) => {
   saveSettings(s);
 });
 ipcMain.handle("update-check-now", () => runUpdateCheck(true));
+ipcMain.on("tb-install-update", () => { autoUpdater.quitAndInstall(false, true); });
 
 /* ---------------- window geometry memory ---------------- */
 

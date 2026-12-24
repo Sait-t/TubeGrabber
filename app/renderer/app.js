@@ -1414,6 +1414,14 @@ function init() {
   });
   el("opt-autocheck").addEventListener("change", (e) => window.tubeGrab.setSetting("autoCheck", e.target.checked));
   el("opt-autoinstall").addEventListener("change", (e) => window.tubeGrab.setSetting("autoInstall", e.target.checked));
+  // Update-ready screen (replaces the old native Windows dialog).
+  window.tubeGrab.onUpdateReady((info) => {
+    el("update-meta").textContent = "TubeGrab v" + (info.version || "?") + " is downloaded.";
+    el("update-logo").src = "icons/" + (document.documentElement.dataset.theme || "bubblegum") + ".png";
+    el("update-overlay").classList.remove("hidden");
+  });
+  el("update-restart").addEventListener("click", () => window.tubeGrab.installUpdate());
+  el("update-later").addEventListener("click", () => el("update-overlay").classList.add("hidden"));
   el("about-github").addEventListener("click", (e) => { e.preventDefault(); window.tubeGrab.openExternal("https://github.com/Sait-t/TubeGrabber"); });
   el("yt-url").addEventListener("input", onUrlInput);
   el("yt-url").addEventListener("keydown", (e) => { if (e.key === "Enter") onUrlInput(); });
