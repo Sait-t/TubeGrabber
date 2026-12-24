@@ -1408,7 +1408,7 @@ function init() {
     const r = await window.tubeGrab.checkNow();
     el("about-status").textContent =
       r.state === "up-to-date" ? "You're up to date ✓" :
-      r.state === "available" ? "v" + r.tag + " is out — see releases" :
+      r.state === "available" ? (r.dev ? "v" + r.tag + " is out (dev build — no auto-update)" : "v" + r.tag + " found — downloading in the background…") :
       r.state === "busy" ? "Already checking…" :
       "Check failed: " + (r.detail || "unknown");
   });

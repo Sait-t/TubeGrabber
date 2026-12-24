@@ -7,7 +7,7 @@ const os = require("node:os");
 const { spawn, spawnSync } = require("node:child_process");
 const http = require("node:http");
 
-const VERSION = "1.0.26";
+const VERSION = "1.0.27";
 const BUILD_DATE = "Dec 23, 2026";
 // Stable taskbar identity on Windows (icon updates + grouping).
 // NOTE: removing this was tried in an unreleased experiment and made things
@@ -826,25 +826,23 @@ async function fetchRelease() {
 }
 
 // manual=true (about overlay): returns a result object, shows no dialogs.
-// manual=false (startup): dialogs when newer; silent on any problem — private
-// repo, offline, rate-limited all just skip.
+// Packaged builds go through electron-updater: a newer version downloads
+// silently in the background (autoDownload) — no browser, no release page.
+// The update-downloaded handler decides how it installs. Unpacked dev runs
+// can't use electron-updater, so fall back to an informational API check.
 async function runUpdateCheck(manual) {
   if (updateCheckBusy) return { state: "busy" };
   updateCheckBusy = true;
   try {
+    if (app.isPackaged) {
+      setupAutoUpdater();
+      const res = await autoUpdater.checkForUpdates();
+      if (!res || !res.updateInfo) return { state: "up-to-date", version: VERSION };
+      return { state: "available", tag: res.updateInfo.version };
+    }
     const rel = await fetchRelease();
     if (!isNewer(rel.tag, VERSION)) return { state: "up-to-date", version: VERSION };
-    if (manual) return { state: "available", tag: rel.tag, url: rel.url };
-    const { response } = await dialog.showMessageBox(win, {
-      type: "info",
-      title: "Update available",
-      message: `TubeGrab ${rel.tag} is available (you have ${VERSION}).`,
-      detail: "Download the new installer from the release page?",
-      buttons: ["Download", "Later"],
-      defaultId: 0,
-    });
-    if (response === 0 && rel.url) shell.openExternal(rel.url);
-    return { state: "available", tag: rel.tag };
+    return { state: "available", tag: rel.tag, dev: true };
   } catch (err) {
     return { state: "error", detail: manual ? String((err && err.message) || err) : "" };
   } finally {
@@ -860,7 +858,8 @@ function settingsFile() { return path.join(app.getPath("userData"), "settings.js
 function loadSettings() { try { return JSON.parse(fs.readFileSync(settingsFile(), "utf8")); } catch { return {}; } }
 function saveSettings(s) { try { fs.writeFileSync(settingsFile(), JSON.stringify(s)); } catch { /* non-fatal */ } }
 
-// Only runs when the user opted into auto-install in the about overlay.
+// Used by every update check (startup + manual) in packaged builds; the
+// download itself is silent (autoDownload above).
 let autoUpdaterReady = false;
 function setupAutoUpdater() {
   if (!app.isPackaged || autoUpdaterReady) return;
@@ -1041,10 +1040,9 @@ if (!gotLock) {
     ensureTools();
     setTimeout(() => {
       const s = loadSettings();
-      if (s.autoCheck !== false) runUpdateCheck(false); // never nag in dev runs
-      if (s.autoInstall && app.isPackaged) {
-        try { setupAutoUpdater(); autoUpdater.checkForUpdates().catch(() => {}); } catch { /* updater never kills startup */ }
-      }
+      // Silent: a newer version downloads in the background; the
+      // update-downloaded handler installs (auto or with a restart prompt).
+      if (s.autoCheck !== false) runUpdateCheck(false);
     }, 4000); // don't compete with startup
     // Cold-start protocol hand-off: deliver the URL once the renderer is up.
     win.webContents.once("did-finish-load", () => {
