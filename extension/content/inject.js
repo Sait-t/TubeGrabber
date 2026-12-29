@@ -4,7 +4,9 @@
   const BTN_ID = "tubegrab-fab";
   const STYLE_ID = "tubegrab-style";
 
-  const isVideoPage = () => /^\/(watch|shorts|live|embed)\//.test(location.pathname);
+  // /watch has no trailing slash (?v=… follows); /shorts/<id>, /embed/<id>
+  // and /live/<id> do. music.youtube.com uses the same /watch path.
+  const isVideoPage = () => /^\/(watch|shorts|live|embed)(\/|$)/.test(location.pathname);
 
   function injectStyle() {
     if (document.getElementById(STYLE_ID)) return;

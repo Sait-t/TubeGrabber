@@ -7,8 +7,8 @@ const os = require("node:os");
 const { spawn, spawnSync } = require("node:child_process");
 const http = require("node:http");
 
-const VERSION = "1.1.2";
-const BUILD_DATE = "Dec 25, 2026";
+const VERSION = "1.1.3";
+const BUILD_DATE = "Dec 29, 2026";
 // Stable taskbar identity on Windows (icon updates + grouping).
 // NOTE: removing this was tried in an unreleased experiment and made things
 // worse — keep it. Taskbar button icon follows the Start Menu shortcut (see
@@ -631,6 +631,30 @@ function runCapture(args, timeoutMs) {
   });
 }
 
+// Metadata-only yt-dlp pass for the opt-in artist-prefix file naming: title +
+// artist (yt-dlp falls back artist → channel/uploader). This is a full
+// extraction (~5-15s), so it only runs when the user enabled the prefix —
+// everything else keeps using the fast oEmbed title lookup.
+async function ytMeta(videoId) {
+  try {
+    const { rc, out } = await runCapture([
+      "--js-runtimes", jsRuntimeArg(),
+      "--socket-timeout", "15", "--retries", "2",
+      "--no-playlist",
+      "--print", "%(title)s",
+      "--print", "%(artist,uploader)s",
+      "https://www.youtube.com/watch?v=" + videoId,
+    ], 45_000);
+    if (rc !== 0) return null;
+    const lines = out.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    if (!lines.length) return null;
+    const clean = (v) => (v && v !== "NA" ? v : "");
+    return { title: clean(lines[0]), artist: clean(lines[1]) };
+  } catch {
+    return null;
+  }
+}
+
 ipcMain.handle("bootstrap", () => ({ ...boot, defaultOutdir: path.join(os.homedir(), "Downloads"), version: VERSION }));
 
 ipcMain.handle("pick-tab", () => new Promise((resolve) => {
@@ -808,28 +832,41 @@ ipcMain.handle("download", async (_e, payload) => {
     try {
       const tm = String(url).match(/(?:v=|youtu\.be\/|shorts\/|embed\/)([A-Za-z0-9_-]{11})/);
       if (tm) {
-        // Bounded: a hanging oembed request must never wedge a download in
-        // "queued" forever (the job wouldn't even spawn).
-        const tr = await fetch("https://www.youtube.com/oembed?url="
-          + encodeURIComponent("https://www.youtube.com/watch?v=" + tm[1]) + "&format=json",
-          { signal: AbortSignal.timeout(5000) });
-        if (tr.ok) {
-          const tj = await tr.json();
+        // Artist prefix (opt-in): one yt-dlp metadata pass supplies title +
+        // artist. Anything that fails falls back to the fast oEmbed title
+        // (no prefix) — naming must never block the download itself.
+        let title = "";
+        let artist = "";
+        if (payload.artistPrefix) {
+          const meta = await ytMeta(tm[1]);
+          if (meta) { title = meta.title; artist = meta.artist; }
+        }
+        if (!title) {
+          // Bounded: a hanging oembed request must never wedge a download in
+          // "queued" forever (the job wouldn't even spawn).
+          const tr = await fetch("https://www.youtube.com/oembed?url="
+            + encodeURIComponent("https://www.youtube.com/watch?v=" + tm[1]) + "&format=json",
+            { signal: AbortSignal.timeout(5000) });
+          if (tr.ok) title = String((await tr.json()).title || "");
+        }
+        if (title) {
           // Mirror yt-dlp's --windows-filenames sanitization closely enough
           // that the pre-check finds the file it would write.
-          let stem = String(tj.title || "").replace(/[<>:"/\\|?*\u0000-\u001f]/g, "_").replace(/[. ]+$/, "");
+          let stem = ((artist ? artist + " - " : "") + title)
+            .replace(/[<>:"/\\|?*\u0000-\u001f]/g, "_").replace(/[. ]+$/, "");
           if (payload.idSuffix) stem += " [" + tm[1] + "]";
-          if (stem) {
-            let files = [];
-            try { files = fs.readdirSync(outdir); } catch { /* dir not there yet */ }
-            const taken = (s) => files.some((f) => f === s || f.startsWith(s + "."));
-            let n = 0;
-            while (taken(stem + (n ? " (" + n + ")" : ""))) n++;
-            const prev = nameRes.get(stem);
-            if (prev != null && prev >= n) n = prev + 1;
-            nameRes.set(stem, n);
-            if (n > 0) name = stem + " (" + n + ")";
-          }
+          let files = [];
+          try { files = fs.readdirSync(outdir); } catch { /* dir not there yet */ }
+          const taken = (s) => files.some((f) => f === s || f.startsWith(s + "."));
+          let n = 0;
+          while (taken(stem + (n ? " (" + n + ")" : ""))) n++;
+          const prev = nameRes.get(stem);
+          if (prev != null && prev >= n) n = prev + 1;
+          nameRes.set(stem, n);
+          // n > 0 → dedup suffix; artist prefix → literal name (the bare
+          // "%(title)s" template couldn't produce it).
+          if (n > 0) name = stem + " (" + n + ")";
+          else if (artist) name = stem;
         }
       }
     } catch { /* naming is best-effort */ }

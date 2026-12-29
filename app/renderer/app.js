@@ -37,6 +37,7 @@ const S = {
   fps: "any",
   hdr: true,
   idSuffix: false,
+  artist: false,
   cover: true,
   clip: false,
   clipStart: 0,
@@ -822,6 +823,12 @@ function fmtDur(s) {
   return (h ? h + ":" : "") + mm + ":" + String(sec).padStart(2, "0");
 }
 
+// The artist prefix applies to single videos only — hide the row for playlists.
+function syncArtistRow() {
+  const row = el("artist-row");
+  if (row) row.classList.toggle("hidden", !!S.playlist);
+}
+
 async function loadInfo(raw) {
   const box = el("yt-info");
   S.info = null;
@@ -847,10 +854,16 @@ async function loadInfo(raw) {
   el("yt-title").textContent = "Loading…";
   el("yt-sub").textContent = value;
   // A ?list=... link is a playlist up front — show + pre-check the toggle.
-  const isList = /[?&]list=/.test(value);
-  el("pl-row").classList.toggle("hidden", !isList);
+  // Exception: a music.youtube.com watch URL carries an auto-generated radio
+  // list (RD…) — the song that's open is what the user wants, so don't
+  // pre-check (the toggle stays available if they really want the radio).
+  const hasList = /[?&]list=/.test(value);
+  const musicWatch = /music\.youtube\.com/i.test(value) && /[?&]v=[A-Za-z0-9_-]{11}(?:&|$)/.test(value);
+  const isList = hasList && !musicWatch;
+  el("pl-row").classList.toggle("hidden", !hasList);
   const plToggle = el("pl-toggle");
   if (plToggle) { plToggle.checked = isList; S.playlist = isList; }
+  syncArtistRow();
   // Fast path: id + title via oEmbed — the heavy extraction only runs for clips.
   try {
     const q = await window.tubeGrab.quickInfo(value);
@@ -1071,6 +1084,7 @@ async function startDownload() {
     // whose info hasn't resolved yet.
     hdr: S.type === "mp4" ? (S.videoHasHdr ? !!S.hdr : undefined) : undefined,
     idSuffix: !!S.idSuffix,
+    artistPrefix: !!S.artist,
     cover: !!S.cover,
     clip: chRange ? { start: chRange.start, end: chRange.end } : undefined,
     outdir: S.outdir || undefined,
@@ -1078,6 +1092,11 @@ async function startDownload() {
   };
   const btn = el("btn-download");
   btn.disabled = true;
+  // The artist-prefix lookup is a full yt-dlp metadata pass (~10s) — say why
+  // the button is busy instead of looking frozen.
+  const busy = (payload.artistPrefix && !payload.playlist)
+    ? toast("Looking up the artist name…", "info", { ttl: 60000 })
+    : null;
   try {
     const data = await window.tubeGrab.download(payload);
     if (data.error) throw new Error(data.error);
@@ -1097,6 +1116,7 @@ async function startDownload() {
     toast(err.message, "bad", { ttl: 9000 });
   } finally {
     btn.disabled = false;
+    if (busy) busy.dismiss();
   }
 }
 
@@ -1469,6 +1489,7 @@ function init() {
   if (typeof st.hdr === "boolean") S.hdr = st.hdr;
   if (typeof st.loop === "boolean") S.loop = st.loop;
   if (typeof st.idSuffix === "boolean") S.idSuffix = st.idSuffix;
+  if (typeof st.artist === "boolean") S.artist = st.artist;
   if (typeof st.cover === "boolean") S.cover = st.cover;
   S.quick = Array.isArray(st.quick) ? st.quick : [];
   S.outdir = typeof st.outdir === "string" ? st.outdir : "";
@@ -1478,9 +1499,11 @@ function init() {
     const p = await window.tubeGrab.pickFolder();
     if (p) setOutdir(p);
   });
-  el("pl-toggle").addEventListener("change", (e) => { S.playlist = e.target.checked; });
+  el("pl-toggle").addEventListener("change", (e) => { S.playlist = e.target.checked; syncArtistRow(); });
   el("id-toggle").addEventListener("change", (e) => { S.idSuffix = e.target.checked; saveSettings({ idSuffix: e.target.checked }); });
   el("id-toggle").checked = S.idSuffix;
+  el("artist-toggle").addEventListener("change", (e) => { S.artist = e.target.checked; saveSettings({ artist: e.target.checked }); });
+  el("artist-toggle").checked = S.artist;
   el("cover-toggle").addEventListener("change", (e) => { S.cover = e.target.checked; saveSettings({ cover: e.target.checked }); });
   el("cover-toggle").checked = S.cover;
   el("clip-toggle").addEventListener("change", onClipToggle);
